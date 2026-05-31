@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useBhulekh } from '../hooks/useBhulekh';
+import districtsData from '../assets/districts.json';
+import tehsilsData from '../assets/tehsils.json';
 
 // SVG Icons
 export const SearchIcon = () => (
@@ -81,21 +83,52 @@ const Layout = ({ children }) => {
     }
   };
 
+  const districtMatch = location.pathname.match(/\/district\/([^/]+)/);
+  const urlDistrictCode = districtMatch ? districtMatch[1] : null;
+
+  const tehsilMatch = location.pathname.match(/\/tehsil\/([^/]+)/);
+  const urlTehsilCode = tehsilMatch ? tehsilMatch[1] : null;
+
+  const resolvedDistrict = selectedDistrict || (urlDistrictCode 
+    ? districtsData.find(d => d.district_code_census === urlDistrictCode) 
+    : null);
+
+  const resolvedTehsil = selectedTehsil || (urlTehsilCode && urlDistrictCode
+    ? (tehsilsData[urlDistrictCode] || []).find(t => t.tehsil_code_census === urlTehsilCode)
+    : null);
+
   const getTitle = () => {
     if (location.pathname.includes('/detail')) return 'भूमि खतौनी';
     if (location.pathname.includes('/results')) return 'खोज परिणाम';
-    if (selectedVillage && location.pathname.includes('/search')) return 'भूमि खतौनी';
-    if (selectedTehsil && location.pathname.includes('/villages')) return 'ग्राम चुनें';
-    if (selectedDistrict && location.pathname.includes('/tehsils')) return 'तहसील चुनें';
+    if (location.pathname.includes('/search')) return 'भूमि खतौनी';
+    if (location.pathname.includes('/villages')) return 'ग्राम चुनें';
+    if (location.pathname.includes('/tehsils')) return 'तहसील चुनें';
     return 'उत्तर प्रदेश भूमि रिकॉर्ड';
   };
 
   const getSubTitle = () => {
-    if (location.pathname.includes('/detail')) return `${selectedDistrict.district_name} » ${selectedTehsil.tehsil_name} » ${selectedVillage.vname}`;
+    if (location.pathname.includes('/detail')) {
+      const distName = resolvedDistrict?.district_name || '';
+      const tehName = resolvedTehsil?.tehsil_name || '';
+      const vilName = selectedVillage?.vname || '';
+      return `${distName} » ${tehName} » ${vilName}`;
+    }
     if (location.pathname.includes('/results')) return 'भूमि खतौनी';
-    if (selectedVillage && location.pathname.includes('/search')) return `${selectedDistrict.district_name} » ${selectedTehsil.tehsil_name} » ${selectedVillage.vname}`;
-    if (selectedTehsil && location.pathname.includes('/villages')) return `${selectedDistrict.district_name} » ${selectedTehsil.tehsil_name} » ग्राम चुनें`;
-    if (selectedDistrict && location.pathname.includes('/tehsils')) return `${selectedDistrict.district_name} » तहसील चुनें`;
+    if (location.pathname.includes('/search')) {
+      const distName = resolvedDistrict?.district_name || '';
+      const tehName = resolvedTehsil?.tehsil_name || '';
+      const vilName = selectedVillage?.vname || '';
+      return `${distName} » ${tehName} » ${vilName}`;
+    }
+    if (location.pathname.includes('/villages')) {
+      const distName = resolvedDistrict?.district_name || '';
+      const tehName = resolvedTehsil?.tehsil_name || '';
+      return `${distName} » ${tehName} » ग्राम चुनें`;
+    }
+    if (location.pathname.includes('/tehsils')) {
+      const distName = resolvedDistrict?.district_name || '';
+      return `${distName} » तहसील चुनें`;
+    }
     return 'जिला चुनें';
   };
 
