@@ -14,6 +14,7 @@ export const useBhulekhViewModel = () => {
   const [searchBy, setSearchBy] = useState('khasra');
   const [searchValue, setSearchValue] = useState('');
   const [searchResults, setSearchResults] = useState([]);
+  const [selectedResult, setSelectedResult] = useState(null);
   const [detailHtml, setDetailHtml] = useState('');
   const [isSearchingResults, setIsSearchingResults] = useState(false);
   const [isFetchingVillages, setIsFetchingVillages] = useState(false);
@@ -262,6 +263,7 @@ export const useBhulekhViewModel = () => {
       setSearchResults(uniqueByKhataKhasraUniqueCode(results));
       return true;
     } catch (e) {
+      console.error("Error performing search:", e);
       showToast("खोज में त्रुटि हुई");
       return false;
     } finally {
@@ -295,6 +297,7 @@ export const useBhulekhViewModel = () => {
         return false;
       }
     } catch (error) {
+      console.error("Error fetching detail:", error);
       showToast("त्रुटि: विवरण प्राप्त नहीं किया जा सका");
       return false;
     }
@@ -341,6 +344,7 @@ export const useBhulekhViewModel = () => {
     searchBy,
     searchValue,
     searchResults,
+    selectedResult,
     detailHtml,
     isSearchingResults,
     isFetchingVillages,
@@ -357,7 +361,7 @@ export const useBhulekhViewModel = () => {
     setIsSearching,
     setSearchBy,
     setSearchValue,
-
+    setSelectedResult,
     // Actions
     handleDistrictSelect,
     handleTehsilSelect,

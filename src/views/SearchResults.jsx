@@ -8,7 +8,8 @@ const SearchResults = () => {
     isSearchingResults,
     searchResults,
     viewDetail,
-    selectedVillage
+    selectedVillage,
+    setSelectedResult
   } = useBhulekh();
   const navigate = useNavigate();
 
@@ -19,6 +20,7 @@ const SearchResults = () => {
   }, [selectedVillage, navigate, districtCode, tehsilCode, villageCode]);
 
   const onResultClick = async (result) => {
+    setSelectedResult(result);
     const success = await viewDetail(result);
     if (success) {
       navigate(`/district/${districtCode}/tehsil/${tehsilCode}/village/${villageCode}/detail`);

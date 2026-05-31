@@ -7,8 +7,10 @@ const RecordDetail = () => {
     selectedDistrict,
     selectedTehsil,
     selectedVillage,
+    detailHtml,
+    showToast,
+    selectedResult
   } = useBhulekh();
-  const { detailHtml, showToast } = useBhulekh();
   const navigate = useNavigate();
   const [zoom, setZoom] = useState(1.0);
   const iframeRef = useRef(null);
@@ -38,14 +40,28 @@ const RecordDetail = () => {
   };
 
   const handlePrintPDF = async () => {
-    const filename = `${selectedVillage.vname}-${selectedTehsil.tehsil_name}-${selectedDistrict.district_name}___${Date.now()}.pdf`;
+    const khasraNumber = selectedResult?.khasraNumber || selectedResult?.khasra_no || selectedResult?.khasra_number || "-";
+    const khataNumber = selectedResult?.khataNumber || selectedResult?.khata_number || selectedResult?.khata_no || "-";
+    const uniqueCode = selectedResult?.uniqueCode || selectedResult?.unique_code || "-";
+
+    const filename = `${khataNumber}-${selectedVillage.vname}-${selectedTehsil.tehsil_name}-${selectedDistrict.district_name}___${Date.now()}.pdf`;
     try {
       const bridge = window.AndroidBridge;
       if (bridge && typeof bridge.postMessage === 'function') {
         bridge.postMessage(
           JSON.stringify({
             type: 'PRINT_PDF',
-            payload: { html: detailHtml, filename }
+            payload: {
+              html: detailHtml,
+              filename,
+              district: JSON.stringify(selectedDistrict),
+              tehsil: JSON.stringify(selectedTehsil),
+              village: JSON.stringify(selectedVillage),
+              fasliYear: JSON.stringify({ "value": "999", "text": "वर्तमान फसली" }),
+              khasraNumber: khasraNumber,
+              khataNumber: khataNumber,
+              uniqueCode: uniqueCode
+            }
           })
         );
       }
