@@ -10,7 +10,7 @@ const SEARCH_OPTIONS = [
   { value: 'khata', label: 'खाता संख्या' },
   { value: 'name', label: 'खातेदार नाम' },
   { value: 'landType', label: 'भूमि श्रेणी' },
-  { value: 'allOwner', label: 'सभी खातेदार', fullSpan: true },
+  { value: 'allOwner', label: 'सभी खातेदार' },
 ];
 
 const getSearchMeta = (searchBy) => {
@@ -133,21 +133,19 @@ const SearchForm = () => {
           </div>
 
           <div className="form-group">
-            <span className="form-label">खोज का विकल्प चुनें</span>
-            <div className="search-mode-group" role="tablist" aria-label="खोज का विकल्प">
+            <label className="form-label" htmlFor="search-option-select">खोज का विकल्प चुनें</label>
+            <select
+              id="search-option-select"
+              className="form-select"
+              value={searchBy}
+              onChange={(e) => handleModeChange(e.target.value)}
+            >
               {SEARCH_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={searchBy === option.value}
-                  className={`search-mode-chip ${searchBy === option.value ? 'active' : ''} ${option.fullSpan ? 'full-span' : ''}`}
-                  onClick={() => handleModeChange(option.value)}
-                >
+                <option key={option.value} value={option.value}>
                   {option.label}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
           </div>
 
           {searchBy === 'allOwner' ? (
@@ -198,11 +196,16 @@ const SearchForm = () => {
             className="submit-button search-submit-button"
             disabled={isBusy}
           >
-            {isBusy
-              ? 'खोज की जा रही है...'
-              : searchBy === 'allOwner'
-                ? 'सभी खातेदार देखें'
-                : 'खोजें'}
+            {isBusy ? (
+              <>
+                <span className="button-spinner" aria-hidden="true" />
+                <span>खोज की जा रही है...</span>
+              </>
+            ) : searchBy === 'allOwner' ? (
+              'सभी खातेदार देखें'
+            ) : (
+              'खोजें'
+            )}
           </button>
         </form>
 
