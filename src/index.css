@@ -406,6 +406,25 @@ html {
   font-weight: 600;
 }
 
+.search-mode-chip.full-span {
+  grid-column: 1 / -1;
+}
+
+.all-owner-info-box {
+  background-color: rgba(103, 80, 164, 0.08);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+:root[data-theme="dark"] .all-owner-info-box {
+  background-color: rgba(208, 188, 255, 0.1);
+}
+
 .form-input-wrapper {
   position: relative;
   display: flex;
@@ -882,6 +901,106 @@ html {
   font-weight: 500;
   color: var(--md-sys-color-on-surface);
   word-break: break-word;
+}
+
+/* All Owners Page */
+.owners-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  height: 46px;
+  border-radius: 100px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: rgba(103, 80, 164, 0.08);
+  color: var(--md-sys-color-on-surface-variant);
+  transition: border-color 0.2s ease;
+}
+
+.owners-search-bar:focus-within {
+  border-color: var(--md-sys-color-primary);
+}
+
+.owners-search-bar svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+:root[data-theme="dark"] .owners-search-bar {
+  background-color: rgba(208, 188, 255, 0.1);
+}
+
+.owners-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.owner-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  text-align: left;
+  font-family: var(--font-family);
+  cursor: pointer;
+  box-shadow: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.owner-card:hover,
+.owner-card:active {
+  border-color: var(--md-sys-color-primary);
+  background-color: rgba(103, 80, 164, 0.06);
+}
+
+:root[data-theme="dark"] .owner-card {
+  box-shadow: var(--md-elevation-1);
+}
+
+:root[data-theme="dark"] .owner-card:hover,
+:root[data-theme="dark"] .owner-card:active {
+  background-color: rgba(208, 188, 255, 0.08);
+}
+
+.owner-card-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.owner-name {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  word-break: break-word;
+}
+
+.owner-father {
+  font-size: 13px;
+  color: var(--md-sys-color-on-surface-variant);
+  word-break: break-word;
+}
+
+.owner-meta {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.85;
+}
+
+.owner-card > svg:last-child {
+  width: 24px;
+  height: 24px;
+  fill: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
 }
 
 .toast-message {

@@ -9,7 +9,8 @@ const SEARCH_OPTIONS = [
   { value: 'khasra', label: 'खसरा संख्या' },
   { value: 'khata', label: 'खाता संख्या' },
   { value: 'name', label: 'खातेदार नाम' },
-  { value: 'landType', label: 'भूमि श्रेणी' }
+  { value: 'landType', label: 'भूमि श्रेणी' },
+  { value: 'allOwner', label: 'सभी खातेदार', fullSpan: true },
 ];
 
 const getSearchMeta = (searchBy) => {
@@ -60,7 +61,9 @@ const SearchForm = () => {
     searchValue,
     setSearchValue,
     performSearch,
-    isSearchingResults
+    fetchAllOwners,
+    isSearchingResults,
+    isFetchingOwners
   } = useBhulekh();
   const navigate = useNavigate();
   const nameInputRef = useRef(null);
@@ -73,11 +76,21 @@ const SearchForm = () => {
 
   const onSearch = async (e) => {
     if (e) e.preventDefault();
+    if (searchBy === 'allOwner') {
+      const success = await fetchAllOwners();
+      if (success) {
+        navigate(`/district/${districtCode}/tehsil/${tehsilCode}/village/${villageCode}/owners`);
+      }
+      return;
+    }
+
     const success = await performSearch();
     if (success) {
       navigate(`/district/${districtCode}/tehsil/${tehsilCode}/village/${villageCode}/results`);
     }
   };
+
+  const isBusy = isSearchingResults || isFetchingOwners;
 
   const searchMeta = getSearchMeta(searchBy);
 
@@ -128,7 +141,7 @@ const SearchForm = () => {
                   type="button"
                   role="tab"
                   aria-selected={searchBy === option.value}
-                  className={`search-mode-chip ${searchBy === option.value ? 'active' : ''}`}
+                  className={`search-mode-chip ${searchBy === option.value ? 'active' : ''} ${option.fullSpan ? 'full-span' : ''}`}
                   onClick={() => handleModeChange(option.value)}
                 >
                   {option.label}
@@ -137,49 +150,59 @@ const SearchForm = () => {
             </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="bhulekh-search-input">
-              {searchMeta.label}
-            </label>
-            <div className="form-input-wrapper">
-              <input
-                id="bhulekh-search-input"
-                ref={nameInputRef}
-                className="form-input"
-                type={searchMeta.type}
-                placeholder={searchMeta.placeholder}
-                value={searchValue}
-                onChange={(e) => {
-                  if (searchBy !== 'landType') {
-                    setSearchValue(e.target.value);
-                  }
-                }}
-                inputMode={searchMeta.inputMode}
-                readOnly={searchMeta.readOnly}
-                required
-              />
-              {searchValue && (
-                <button
-                  type="button"
-                  className="form-input-clear"
-                  onClick={() => {
-                    setSearchValue('');
-                    nameInputRef.current?.focus();
-                  }}
-                  aria-label="Clear input"
-                >
-                  <CloseIcon />
-                </button>
-              )}
+          {searchBy === 'allOwner' ? (
+            <div className="all-owner-info-box">
+              चयनित ग्राम के सभी खातेदारों की सूची देखने के लिए नीचे दिए गए बटन पर टैप करें।
             </div>
-          </div>
+          ) : (
+            <div className="form-group">
+              <label className="form-label" htmlFor="bhulekh-search-input">
+                {searchMeta.label}
+              </label>
+              <div className="form-input-wrapper">
+                <input
+                  id="bhulekh-search-input"
+                  ref={nameInputRef}
+                  className="form-input"
+                  type={searchMeta.type}
+                  placeholder={searchMeta.placeholder}
+                  value={searchValue}
+                  onChange={(e) => {
+                    if (searchBy !== 'landType') {
+                      setSearchValue(e.target.value);
+                    }
+                  }}
+                  inputMode={searchMeta.inputMode}
+                  readOnly={searchMeta.readOnly}
+                  required
+                />
+                {searchValue && (
+                  <button
+                    type="button"
+                    className="form-input-clear"
+                    onClick={() => {
+                      setSearchValue('');
+                      nameInputRef.current?.focus();
+                    }}
+                    aria-label="Clear input"
+                  >
+                    <CloseIcon />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <button
             type="submit"
             className="submit-button search-submit-button"
-            disabled={isSearchingResults}
+            disabled={isBusy}
           >
-            {isSearchingResults ? 'खोज की जा रही है...' : 'खोजें'}
+            {isBusy
+              ? 'खोज की जा रही है...'
+              : searchBy === 'allOwner'
+                ? 'सभी खातेदार देखें'
+                : 'खोजें'}
           </button>
         </form>
 

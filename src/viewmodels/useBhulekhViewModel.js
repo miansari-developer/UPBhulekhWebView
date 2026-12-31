@@ -132,9 +132,11 @@ export const useBhulekhViewModel = () => {
   const [searchBy, setSearchBy] = useState('khasra');
   const [searchValue, setSearchValue] = useState('');
   const [searchResults, setSearchResults] = useState([]);
+  const [allOwners, setAllOwners] = useState([]);
   const [selectedResult, setSelectedResult] = useState(null);
   const [detailHtml, setDetailHtml] = useState('');
   const [isSearchingResults, setIsSearchingResults] = useState(false);
+  const [isFetchingOwners, setIsFetchingOwners] = useState(false);
   const [isFetchingVillages, setIsFetchingVillages] = useState(false);
   const [villageFetchError, setVillageFetchError] = useState(null);
   const [toast, setToast] = useState({ show: false, message: '' });
@@ -569,12 +571,7 @@ export const useBhulekhViewModel = () => {
     });
   }
 
-  const performSearch = async () => {
-    if (!searchValue) {
-      showToast("कृपया खसरा संख्या, खाता संख्या, नाम या भूमि का प्रकार चुनें");
-      return false;
-    }
-    console.log("searchBy = ", searchBy, " searchValue = ", searchValue);
+  const tryShowInterstitial = () => {
     try {
       if (window.AndroidBridge) {
         if (typeof window.AndroidBridge.showInterstitial === 'function') {
@@ -587,6 +584,68 @@ export const useBhulekhViewModel = () => {
     } catch (e) {
       console.warn("Could not show interstitial ad (handled Java exception):", e.message);
     }
+  };
+
+  const uniqueOwners = (list) => {
+    const seen = new Set();
+    return list.filter((item) => {
+      if (!item) return false;
+      const key = JSON.stringify([
+        (item.name || '').trim().toLowerCase(),
+        (item.father || '').trim().toLowerCase(),
+        String(item.village_code_census || '').trim().toLowerCase()
+      ]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+
+  const fetchAllOwners = async () => {
+    if (!selectedDistrict || !selectedTehsil || !selectedVillage) {
+      showToast("कृपया जिला, तहसील और ग्राम चुनें");
+      return false;
+    }
+
+    tryShowInterstitial();
+    showToast("Searching...");
+    setIsFetchingOwners(true);
+    setAllOwners([]);
+
+    try {
+      const owners = await BhulekhService.getAllOwnerSearchResult(
+        selectedDistrict.district_code_census,
+        selectedTehsil.tehsil_code_census,
+        getVillageCode(selectedVillage)
+      );
+      setAllOwners(uniqueOwners(owners));
+      return true;
+    } catch (e) {
+      console.error("Error fetching all owners:", e);
+      showToast("खोज में त्रुटि हुई");
+      return false;
+    } finally {
+      setIsFetchingOwners(false);
+    }
+  };
+
+  const performSearch = async (overrideSearchBy, overrideSearchValue) => {
+    const activeSearchBy = overrideSearchBy ?? searchBy;
+    const activeSearchValue = overrideSearchValue ?? searchValue;
+
+    if (overrideSearchBy !== undefined) {
+      setSearchBy(activeSearchBy);
+    }
+    if (overrideSearchValue !== undefined) {
+      setSearchValue(activeSearchValue);
+    }
+
+    if (!activeSearchValue) {
+      showToast("कृपया खसरा संख्या, खाता संख्या, नाम या भूमि का प्रकार चुनें");
+      return false;
+    }
+    console.log("searchBy = ", activeSearchBy, " searchValue = ", activeSearchValue);
+    tryShowInterstitial();
 
     showToast("Searching...");
     setIsSearchingResults(true);
@@ -594,33 +653,33 @@ export const useBhulekhViewModel = () => {
 
     try {
       let results = [];
-      if (searchBy === 'khasra') {
+      if (activeSearchBy === 'khasra') {
         results = await BhulekhService.searchByKhasra(
           selectedDistrict.district_code_census,
           selectedTehsil.tehsil_code_census,
           selectedVillage.village_code_census,
-          searchValue
+          activeSearchValue
         );
-      } else if (searchBy === 'khata') {
+      } else if (activeSearchBy === 'khata') {
         results = await BhulekhService.searchByKhata(
           selectedDistrict.district_code_census,
           selectedTehsil.tehsil_code_census,
           selectedVillage.village_code_census,
-          searchValue
+          activeSearchValue
         );
-      } else if (searchBy === 'landType') {
+      } else if (activeSearchBy === 'landType') {
         results = await BhulekhService.searchByLandType(
           selectedDistrict.district_code_census,
           selectedTehsil.tehsil_code_census,
           selectedVillage.village_code_census,
-          searchValue
+          activeSearchValue
         );
       } else {
         results = await BhulekhService.searchByName(
           selectedDistrict.district_code_census,
           selectedTehsil.tehsil_code_census,
           selectedVillage.village_code_census,
-          searchValue
+          activeSearchValue
         );
       }
       setSearchResults(uniqueByKhataKhasraUniqueCode(results));
@@ -722,9 +781,11 @@ export const useBhulekhViewModel = () => {
     searchBy,
     searchValue,
     searchResults,
+    allOwners,
     selectedResult,
     detailHtml,
     isSearchingResults,
+    isFetchingOwners,
     isFetchingVillages,
     villageFetchError,
     toast,
@@ -756,6 +817,7 @@ export const useBhulekhViewModel = () => {
     prepareSearchForProceed,
     selectRecentLocation,
     performSearch,
+    fetchAllOwners,
     viewDetail,
     resetSelection,
     showToast,

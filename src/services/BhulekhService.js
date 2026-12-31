@@ -66,6 +66,13 @@ export const BhulekhService = {
     return BhulekhService.parseSearchResult(result);
   },
 
+  getAllOwnerSearchResult: async (districtCode, tehsilCode, villageCode) => {
+    const result = await webViewBridge.executeInWebViewB(
+      `return await getAllOwnerSearchResult("${districtCode}","${tehsilCode}","${villageCode}")`
+    );
+    return BhulekhService.parseSearchResult(result);
+  },
+
   parseSearchResult: (result) => {
     try {
       let parsed = result;

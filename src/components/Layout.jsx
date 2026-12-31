@@ -123,6 +123,7 @@ const Layout = ({ children }) => {
   const getTitle = () => {
     if (location.pathname.includes('/detail')) return 'भूमि खतौनी';
     if (location.pathname.includes('/results')) return 'खोज परिणाम';
+    if (location.pathname.includes('/owners')) return 'सभी खातेदार';
     if (location.pathname.includes('/search')) return 'भूमि खतौनी';
     if (location.pathname.includes('/villages')) return 'ग्राम चुनें';
     if (location.pathname.includes('/tehsils')) return 'तहसील चुनें';
@@ -130,19 +131,13 @@ const Layout = ({ children }) => {
   };
 
   const getSubTitle = () => {
-    if (location.pathname.includes('/detail')) {
+    if (location.pathname.includes('/detail') || location.pathname.includes('/owners') || location.pathname.includes('/search')) {
       const distName = resolvedDistrict?.district_name || '';
       const tehName = resolvedTehsil?.tehsil_name || '';
       const vilName = selectedVillage?.vname || '';
       return `${distName} » ${tehName} » ${vilName}`;
     }
     if (location.pathname.includes('/results')) return 'भूमि खतौनी';
-    if (location.pathname.includes('/search')) {
-      const distName = resolvedDistrict?.district_name || '';
-      const tehName = resolvedTehsil?.tehsil_name || '';
-      const vilName = selectedVillage?.vname || '';
-      return `${distName} » ${tehName} » ${vilName}`;
-    }
     if (location.pathname.includes('/villages')) {
       const distName = resolvedDistrict?.district_name || '';
       const tehName = resolvedTehsil?.tehsil_name || '';
@@ -165,6 +160,7 @@ const Layout = ({ children }) => {
     !isSearching &&
     location.pathname !== '/' &&
     !location.pathname.includes('/search') &&
+    !location.pathname.includes('/owners') &&
     !location.pathname.includes('/results');
   const showBackIcon = location.pathname !== '/' || isSearching;
 
