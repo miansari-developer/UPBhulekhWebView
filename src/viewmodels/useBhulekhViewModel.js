@@ -1,13 +1,115 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import districtsData from '../assets/districts.json';
 import tehsilsData from '../assets/tehsils.json';
 import { BhulekhService } from '../services/BhulekhService';
 
+const LAST_LOCATION_KEY = 'last_selected_location';
+const RECENT_DISTRICTS_KEY = 'recent_districts';
+const RECENT_TEHSILS_KEY = 'recent_tehsils';
+const RECENT_VILLAGES_KEY = 'recent_villages';
+const THEME_KEY = 'app_theme';
+
+const getInitialTheme = () => {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'light' || saved === 'dark') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
+};
+
+const getVillageCode = (village) =>
+  village?.village_code_census || village?.vcode || '';
+
+const readJsonStorage = (key, fallback) => {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : fallback;
+  } catch {
+    localStorage.removeItem(key);
+    return fallback;
+  }
+};
+
+const loadInitialLocation = () => {
+  const saved = readJsonStorage(LAST_LOCATION_KEY, null);
+  if (!saved || !saved.district?.district_code_census) {
+    return { district: null, tehsil: null, village: null, villages: [] };
+  }
+
+  const district =
+    districtsData.find(
+      (d) => d.district_code_census === saved.district.district_code_census
+    ) || null;
+
+  if (!district) {
+    return { district: null, tehsil: null, village: null, villages: [] };
+  }
+
+  const tehsilList = tehsilsData[district.district_code_census] || [];
+  const tehsil = saved.tehsil?.tehsil_code_census
+    ? tehsilList.find(
+        (t) => t.tehsil_code_census === saved.tehsil.tehsil_code_census
+      ) || null
+    : null;
+
+  if (!tehsil) {
+    return { district, tehsil: null, village: null, villages: [] };
+  }
+
+  const cacheKey = `village_${district.district_code_census}_${tehsil.tehsil_code_census}`;
+  const cachedVillages = readJsonStorage(cacheKey, []);
+  const villages = Array.isArray(cachedVillages) ? cachedVillages : [];
+  const village = saved.village && getVillageCode(saved.village) ? saved.village : null;
+
+  return { district, tehsil, village, villages };
+};
+
+const saveLastLocation = (district, tehsil, village) => {
+  if (!district) {
+    localStorage.removeItem(LAST_LOCATION_KEY);
+    return;
+  }
+  localStorage.setItem(
+    LAST_LOCATION_KEY,
+    JSON.stringify({ district, tehsil, village })
+  );
+};
+
+const sortWithSelectionAndRecents = (list, getKey, selectedKey, recentKeys) => {
+  const recentSet = new Set(recentKeys);
+  const selected = [];
+  const recents = [];
+  const others = [];
+
+  for (const item of list) {
+    const key = getKey(item);
+    if (selectedKey && key === selectedKey) {
+      selected.push(item);
+    } else if (recentSet.has(key)) {
+      recents.push(item);
+    } else {
+      others.push(item);
+    }
+  }
+
+  recents.sort((a, b) => recentKeys.indexOf(getKey(a)) - recentKeys.indexOf(getKey(b)));
+  return [...selected, ...recents, ...others];
+};
+
 export const useBhulekhViewModel = () => {
-  const [selectedDistrict, setSelectedDistrict] = useState(null);
-  const [selectedTehsil, setSelectedTehsil] = useState(null);
-  const [selectedVillage, setSelectedVillage] = useState(null);
-  const [villages, setVillages] = useState([]);
+  const [theme, setTheme] = useState(getInitialTheme);
+  const [initialLocation] = useState(loadInitialLocation);
+  const [selectedDistrict, setSelectedDistrict] = useState(initialLocation.district);
+  const [selectedTehsil, setSelectedTehsil] = useState(initialLocation.tehsil);
+  const [selectedVillage, setSelectedVillage] = useState(initialLocation.village);
+  const [villages, setVillages] = useState(initialLocation.villages);
   const [fasliYearData, setFasliYearData] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -21,8 +123,26 @@ export const useBhulekhViewModel = () => {
   const [villageFetchError, setVillageFetchError] = useState(null);
   const [toast, setToast] = useState({ show: false, message: '' });
   const toastTimeout = useRef(null);
+  const fasliLoadedForRef = useRef(null);
+  const authCalledRef = useRef(false);
 
-  const showToast = (message) => {
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch {
+        // Ignore storage access errors
+      }
+      return next;
+    });
+  }, []);
+
+  const showToast = useCallback((message) => {
     setToast({ show: true, message });
     if (toastTimeout.current) {
       clearTimeout(toastTimeout.current);
@@ -30,12 +150,19 @@ export const useBhulekhViewModel = () => {
     toastTimeout.current = setTimeout(() => {
       setToast({ show: false, message: '' });
     }, 3000);
-  };
+  }, []);
 
-  const [recentDistricts, setRecentDistricts] = useState(() => {
-    const saved = localStorage.getItem('recent_districts');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [recentDistricts, setRecentDistricts] = useState(() =>
+    readJsonStorage(RECENT_DISTRICTS_KEY, [])
+  );
+
+  const [recentTehsils, setRecentTehsils] = useState(() =>
+    readJsonStorage(RECENT_TEHSILS_KEY, [])
+  );
+
+  const [recentVillages, setRecentVillages] = useState(() =>
+    readJsonStorage(RECENT_VILLAGES_KEY, [])
+  );
 
   // Memoized lists for performance and filtering
   const sortedDistricts = useMemo(() => {
@@ -44,25 +171,34 @@ export const useBhulekhViewModel = () => {
     );
   }, []);
 
-  const filteredDistricts = useMemo(() => {
-    let list = sortedDistricts;
-    if (searchTerm) {
-      const lowerSearch = searchTerm.toLowerCase();
-      list = sortedDistricts.filter(d =>
-        d.district_name.includes(lowerSearch) ||
-        d.district_name_english.toLowerCase().includes(lowerSearch)
+  const getFilteredDistricts = useCallback(
+    (query = '') => {
+      let list = sortedDistricts;
+      const trimmed = query.trim();
+      if (trimmed) {
+        const lowerSearch = trimmed.toLowerCase();
+        list = sortedDistricts.filter(
+          (d) =>
+            d.district_name.includes(trimmed) ||
+            d.district_name.includes(lowerSearch) ||
+            d.district_name_english.toLowerCase().includes(lowerSearch) ||
+            d.district_code_census.includes(trimmed)
+        );
+      }
+      return sortWithSelectionAndRecents(
+        list,
+        (d) => d.district_code_census,
+        selectedDistrict?.district_code_census,
+        recentDistricts
       );
-    }
+    },
+    [sortedDistricts, selectedDistrict, recentDistricts]
+  );
 
-    const recentSet = new Set(recentDistricts);
-    const recents = list.filter(d => recentSet.has(d.district_code_census))
-      .sort((a, b) => {
-        return recentDistricts.indexOf(a.district_code_census) - recentDistricts.indexOf(b.district_code_census);
-      });
-    const nonRecents = list.filter(d => !recentSet.has(d.district_code_census));
-
-    return [...recents, ...nonRecents];
-  }, [sortedDistricts, searchTerm, recentDistricts]);
+  const filteredDistricts = useMemo(
+    () => getFilteredDistricts(searchTerm),
+    [getFilteredDistricts, searchTerm]
+  );
 
   const currentTehsils = useMemo(() => {
     if (!selectedDistrict) return [];
@@ -72,126 +208,238 @@ export const useBhulekhViewModel = () => {
     );
   }, [selectedDistrict]);
 
-  const filteredTehsils = useMemo(() => {
-    if (!searchTerm) return currentTehsils;
-    const lowerSearch = searchTerm.toLowerCase();
-    return currentTehsils.filter(t =>
-      t.tehsil_name.includes(lowerSearch) ||
-      t.tehsil_name_english.toLowerCase().includes(lowerSearch)
-    );
-  }, [currentTehsils, searchTerm]);
+  const getFilteredTehsils = useCallback(
+    (query = '') => {
+      let list = currentTehsils;
+      const trimmed = query.trim();
+      if (trimmed) {
+        const lowerSearch = trimmed.toLowerCase();
+        list = currentTehsils.filter(
+          (t) =>
+            t.tehsil_name.includes(trimmed) ||
+            t.tehsil_name.includes(lowerSearch) ||
+            t.tehsil_name_english.toLowerCase().includes(lowerSearch) ||
+            t.tehsil_code_census.includes(trimmed)
+        );
+      }
+      return sortWithSelectionAndRecents(
+        list,
+        (t) => t.tehsil_code_census,
+        selectedTehsil?.tehsil_code_census,
+        recentTehsils
+      );
+    },
+    [currentTehsils, selectedTehsil, recentTehsils]
+  );
 
-  const [recentVillages, setRecentVillages] = useState(() => {
-    const saved = localStorage.getItem('recent_villages');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const filteredTehsils = useMemo(
+    () => getFilteredTehsils(searchTerm),
+    [getFilteredTehsils, searchTerm]
+  );
 
-  const filteredVillages = useMemo(() => {
-    let list = villages;
-    if (searchTerm) {
-      const lowerSearch = searchTerm.toLowerCase();
-      list = villages.filter(v => {
-        const nameEng = v.vname_eng || v.village_name_english || v.tname_eng || '';
-        const nameHi = v.vname || v.village_name || v.tname || '';
-        return nameEng.toLowerCase().includes(lowerSearch) || nameHi.includes(lowerSearch);
-      });
-    }
+  const getFilteredVillages = useCallback(
+    (query = '') => {
+      let list = villages;
+      const trimmed = query.trim();
+      if (trimmed) {
+        const lowerSearch = trimmed.toLowerCase();
+        list = villages.filter((v) => {
+          const nameEng = v.vname_eng || v.village_name_english || v.tname_eng || '';
+          const nameHi = v.vname || v.village_name || v.tname || '';
+          const code = getVillageCode(v);
+          return (
+            nameEng.toLowerCase().includes(lowerSearch) ||
+            nameHi.includes(trimmed) ||
+            nameHi.includes(lowerSearch) ||
+            String(code).includes(trimmed)
+          );
+        });
+      }
+      return sortWithSelectionAndRecents(
+        list,
+        getVillageCode,
+        getVillageCode(selectedVillage),
+        recentVillages
+      );
+    },
+    [villages, selectedVillage, recentVillages]
+  );
 
-    const recentSet = new Set(recentVillages);
-    const recents = list.filter(v => recentSet.has(v.village_code_census))
-      .sort((a, b) => {
-        return recentVillages.indexOf(a.village_code_census) - recentVillages.indexOf(b.village_code_census);
-      });
-    const nonRecents = list.filter(v => !recentSet.has(v.village_code_census));
-
-    return [...recents, ...nonRecents];
-  }, [villages, searchTerm, recentVillages]);
+  const filteredVillages = useMemo(
+    () => getFilteredVillages(searchTerm),
+    [getFilteredVillages, searchTerm]
+  );
 
   // Actions
   const handleDistrictSelect = (district) => {
+    const isSameDistrict =
+      selectedDistrict?.district_code_census === district.district_code_census;
+
     setSelectedDistrict(district);
 
     // Update recent districts
     const updatedRecents = [
       district.district_code_census,
-      ...recentDistricts.filter(code => code !== district.district_code_census)
-    ].slice(0, 10); // Keep top 10 recent
+      ...recentDistricts.filter((code) => code !== district.district_code_census),
+    ].slice(0, 10);
 
     setRecentDistricts(updatedRecents);
-    localStorage.setItem('recent_districts', JSON.stringify(updatedRecents));
+    localStorage.setItem(RECENT_DISTRICTS_KEY, JSON.stringify(updatedRecents));
 
-    setSelectedTehsil(null);
-    setSelectedVillage(null);
-    setVillages([]);
+    if (!isSameDistrict) {
+      setSelectedTehsil(null);
+      setSelectedVillage(null);
+      setVillages([]);
+      setVillageFetchError(null);
+      setFasliYearData([]);
+      fasliLoadedForRef.current = null;
+      saveLastLocation(district, null, null);
+    } else {
+      saveLastLocation(district, selectedTehsil, selectedVillage);
+    }
+
     setIsSearching(false);
     setSearchTerm('');
     BhulekhService.authenticateByClick();
+    authCalledRef.current = true;
   };
 
-  const handleTehsilSelect = async (tehsil) => {
-    setSelectedTehsil(tehsil);
-    setSelectedVillage(null);
-    setVillages([]);
-    setIsSearching(false);
-    setSearchTerm('');
-    setVillageFetchError(null);
+  const fetchVillagesForTehsil = useCallback(
+    async (district, tehsil) => {
+      if (!district || !tehsil) return;
 
-    const cacheKey = `village_${selectedDistrict.district_code_census}_${tehsil.tehsil_code_census}`;
-    const cachedVillages = localStorage.getItem(cacheKey);
+      setVillageFetchError(null);
+      const cacheKey = `village_${district.district_code_census}_${tehsil.tehsil_code_census}`;
+      const cachedVillages = localStorage.getItem(cacheKey);
 
-    if (cachedVillages) {
-      try {
-        setVillages(JSON.parse(cachedVillages));
-        return;
-      } catch (e) {
-        console.error("Failed to parse cached villages", e);
-        localStorage.removeItem(cacheKey);
+      if (cachedVillages) {
+        try {
+          const parsed = JSON.parse(cachedVillages);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setVillages(parsed);
+            return;
+          }
+        } catch (e) {
+          console.error('Failed to parse cached villages', e);
+          localStorage.removeItem(cacheKey);
+        }
       }
+
+      setVillages([]);
+      setIsFetchingVillages(true);
+      try {
+        const villageData = await BhulekhService.getVillages(
+          district.district_code_census,
+          tehsil.tehsil_code_census
+        );
+        setVillages(villageData);
+        localStorage.setItem(cacheKey, JSON.stringify(villageData));
+      } catch (e) {
+        setVillageFetchError(e.message || 'Failed to fetch villages');
+        showToast('Error fetching villages:' + e.message);
+      } finally {
+        setIsFetchingVillages(false);
+      }
+    },
+    [showToast]
+  );
+
+  const handleTehsilSelect = async (tehsil, options = {}) => {
+    const { preserveVillage = false } = options;
+    if (!selectedDistrict || !tehsil) return;
+
+    const isSameTehsil =
+      selectedTehsil?.tehsil_code_census === tehsil.tehsil_code_census;
+
+    setSelectedTehsil(tehsil);
+
+    // Update recent tehsils
+    const updatedRecents = [
+      tehsil.tehsil_code_census,
+      ...recentTehsils.filter((code) => code !== tehsil.tehsil_code_census),
+    ].slice(0, 10);
+
+    setRecentTehsils(updatedRecents);
+    localStorage.setItem(RECENT_TEHSILS_KEY, JSON.stringify(updatedRecents));
+
+    if (!isSameTehsil && !preserveVillage) {
+      setSelectedVillage(null);
+      setFasliYearData([]);
+      fasliLoadedForRef.current = null;
+      saveLastLocation(selectedDistrict, tehsil, null);
+    } else {
+      saveLastLocation(selectedDistrict, tehsil, selectedVillage);
     }
 
-    setIsFetchingVillages(true);
+    setIsSearching(false);
+    setSearchTerm('');
+
+    if (isSameTehsil && villages.length > 0 && !villageFetchError) {
+      return;
+    }
+
+    await fetchVillagesForTehsil(selectedDistrict, tehsil);
+  };
+
+  const fetchFasliForSelection = async (district, tehsil, village) => {
+    if (!district || !tehsil || !village) return;
+    const villageCode = getVillageCode(village);
+    const key = `${district.district_code_census}_${tehsil.tehsil_code_census}_${villageCode}`;
+    if (fasliLoadedForRef.current === key) return;
+
+    fasliLoadedForRef.current = key;
     try {
-      const villageData = await BhulekhService.getVillages(
-        selectedDistrict.district_code_census,
-        tehsil.tehsil_code_census
+      const fasliData = await BhulekhService.getFasliYears(
+        district.district_code_census,
+        tehsil.tehsil_code_census,
+        villageCode
       );
-      setVillages(villageData);
-      localStorage.setItem(cacheKey, JSON.stringify(villageData));
+      setFasliYearData(fasliData);
     } catch (e) {
-      setVillageFetchError(e.message || "Failed to fetch villages");
-      showToast("Error fetching villages:" + e.message);
-    } finally {
-      setIsFetchingVillages(false);
+      fasliLoadedForRef.current = null;
+      console.error('Error fetching fasli data', e);
     }
   };
 
   const handleVillageSelect = async (village) => {
+    const villageCode = getVillageCode(village);
     setSelectedVillage(village);
 
     // Update recent villages
     const updatedRecents = [
-      village.village_code_census,
-      ...recentVillages.filter(code => code !== village.village_code_census)
-    ].slice(0, 20); // Keep top 20 recent villages
+      villageCode,
+      ...recentVillages.filter((code) => code !== villageCode),
+    ].slice(0, 20);
 
     setRecentVillages(updatedRecents);
-    localStorage.setItem('recent_villages', JSON.stringify(updatedRecents));
+    localStorage.setItem(RECENT_VILLAGES_KEY, JSON.stringify(updatedRecents));
+    saveLastLocation(selectedDistrict, selectedTehsil, village);
 
     setIsSearching(false);
     setSearchTerm('');
     setSearchBy('khasra');
     setSearchValue('');
 
-    try {
-      const fasliData = await BhulekhService.getFasliYears(
-        selectedDistrict.district_code_census,
-        selectedTehsil.tehsil_code_census,
-        village.village_code_census
-      );
-      setFasliYearData(fasliData);
-    } catch (e) {
-      console.error("Error fetching fasli data", e);
+    await fetchFasliForSelection(selectedDistrict, selectedTehsil, village);
+  };
+
+  const prepareSearchForProceed = () => {
+    if (!selectedDistrict || !selectedTehsil || !selectedVillage) {
+      return false;
     }
+
+    setIsSearching(false);
+    setSearchTerm('');
+    setSearchBy('khasra');
+    setSearchValue('');
+
+    if (!authCalledRef.current) {
+      BhulekhService.authenticateByClick();
+      authCalledRef.current = true;
+    }
+
+    fetchFasliForSelection(selectedDistrict, selectedTehsil, selectedVillage);
+    return true;
   };
 
   const uniqueByKhataKhasraUniqueCode = (list) => {
@@ -306,12 +554,21 @@ export const useBhulekhViewModel = () => {
   const clearHistory = () => {
     // Clear state
     setRecentDistricts([]);
+    setRecentTehsils([]);
     setRecentVillages([]);
+    setSelectedDistrict(null);
+    setSelectedTehsil(null);
+    setSelectedVillage(null);
     setVillages([]);
+    setFasliYearData([]);
+    setVillageFetchError(null);
+    fasliLoadedForRef.current = null;
 
     // Clear localStorage
-    localStorage.removeItem('recent_districts');
-    localStorage.removeItem('recent_villages');
+    localStorage.removeItem(RECENT_DISTRICTS_KEY);
+    localStorage.removeItem(RECENT_TEHSILS_KEY);
+    localStorage.removeItem(RECENT_VILLAGES_KEY);
+    localStorage.removeItem(LAST_LOCATION_KEY);
 
     // Clear all village caches
     Object.keys(localStorage).forEach(key => {
@@ -328,6 +585,10 @@ export const useBhulekhViewModel = () => {
     setSelectedTehsil(null);
     setSelectedVillage(null);
     setVillages([]);
+    setFasliYearData([]);
+    setVillageFetchError(null);
+    fasliLoadedForRef.current = null;
+    saveLastLocation(null, null, null);
     setSearchTerm('');
     setIsSearching(false);
   };
@@ -350,11 +611,18 @@ export const useBhulekhViewModel = () => {
     isFetchingVillages,
     villageFetchError,
     toast,
+    theme,
+    recentDistricts,
+    recentTehsils,
+    recentVillages,
 
     // Computed
     filteredDistricts,
     filteredTehsils,
     filteredVillages,
+    getFilteredDistricts,
+    getFilteredTehsils,
+    getFilteredVillages,
 
     // Setters
     setSearchTerm,
@@ -366,10 +634,13 @@ export const useBhulekhViewModel = () => {
     handleDistrictSelect,
     handleTehsilSelect,
     handleVillageSelect,
+    fetchVillagesForTehsil,
+    prepareSearchForProceed,
     performSearch,
     viewDetail,
     resetSelection,
     showToast,
-    clearHistory
+    clearHistory,
+    toggleTheme
   };
 };

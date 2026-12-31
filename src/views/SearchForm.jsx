@@ -18,9 +18,9 @@ const SearchForm = () => {
 
   useEffect(() => {
     if (!selectedVillage) {
-      navigate(`/district/${districtCode}/tehsil/${tehsilCode}/villages`);
+      navigate('/');
     }
-  }, [selectedVillage, navigate, districtCode, tehsilCode]);
+  }, [selectedVillage, navigate]);
 
   const onSearch = async () => {
     const success = await performSearch();
