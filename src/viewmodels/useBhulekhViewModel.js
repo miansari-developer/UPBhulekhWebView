@@ -9,6 +9,7 @@ const RECENT_TEHSILS_KEY = 'recent_tehsils';
 const RECENT_VILLAGES_KEY = 'recent_villages';
 const RECENT_LOCATIONS_KEY = 'recent_locations';
 const THEME_KEY = 'app_theme';
+const FASLI_CACHE_TTL_MS = 48 * 60 * 60 * 1000;
 
 const getLocationKey = (district, tehsil, village) =>
   `${district?.district_code_census || ''}_${tehsil?.tehsil_code_census || ''}_${getVillageCode(village)}`;
@@ -71,8 +72,8 @@ const loadInitialLocation = () => {
   const tehsilList = tehsilsData[district.district_code_census] || [];
   const tehsil = saved.tehsil?.tehsil_code_census
     ? tehsilList.find(
-        (t) => t.tehsil_code_census === saved.tehsil.tehsil_code_census
-      ) || null
+      (t) => t.tehsil_code_census === saved.tehsil.tehsil_code_census
+    ) || null
     : null;
 
   if (!tehsil) {
@@ -119,19 +120,17 @@ const sortWithSelectionAndRecents = (list, getKey, selectedKey, recentKeys) => {
   return [...selected, ...recents, ...others];
 };
 
-const saveVillagesToStorage = (cacheKey, villageData) => {
-  if (!Array.isArray(villageData) || villageData.length === 0) return;
-
-  const serialized = JSON.stringify(villageData);
+const saveCacheWithEviction = (cacheKey, payload, evictPrefixes = ['village_', 'fasli_']) => {
+  const serialized = JSON.stringify(payload);
   try {
     localStorage.setItem(cacheKey, serialized);
   } catch (e) {
-    console.warn('localStorage quota exceeded while caching villages, evicting older entries', e);
+    console.warn('localStorage quota exceeded while caching data, evicting older entries', e);
     try {
-      const villageKeys = Object.keys(localStorage).filter(
-        (key) => key.startsWith('village_') && key !== cacheKey
+      const candidateKeys = Object.keys(localStorage).filter(
+        (key) => key !== cacheKey && evictPrefixes.some((prefix) => key.startsWith(prefix))
       );
-      for (const key of villageKeys) {
+      for (const key of candidateKeys) {
         localStorage.removeItem(key);
         try {
           localStorage.setItem(cacheKey, serialized);
@@ -144,6 +143,21 @@ const saveVillagesToStorage = (cacheKey, villageData) => {
       // Ignore storage errors; in-memory cache still holds the data
     }
   }
+};
+
+const saveVillagesToStorage = (cacheKey, villageData) => {
+  if (!Array.isArray(villageData) || villageData.length === 0) return;
+  saveCacheWithEviction(cacheKey, villageData, ['village_']);
+};
+
+const isFasliDataValid = (data) => {
+  if (Array.isArray(data)) return data.length > 0;
+  return Boolean(data && typeof data === 'object' && Object.keys(data).length > 0);
+};
+
+const saveFasliToStorage = (cacheKey, fasliData) => {
+  if (!isFasliDataValid(fasliData)) return;
+  saveCacheWithEviction(cacheKey, { data: fasliData, timestamp: Date.now() }, ['fasli_', 'village_']);
 };
 
 export const useBhulekhViewModel = () => {
@@ -172,6 +186,8 @@ export const useBhulekhViewModel = () => {
   const authCalledRef = useRef(false);
   const villageCacheRef = useRef(new Map());
   const inFlightVillagesRef = useRef(new Map());
+  const fasliCacheRef = useRef(new Map());
+  const inFlightFasliRef = useRef(new Map());
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -366,6 +382,7 @@ export const useBhulekhViewModel = () => {
       const memoryCached = villageCacheRef.current.get(cacheKey);
       if (Array.isArray(memoryCached) && memoryCached.length > 0) {
         setVillages(memoryCached);
+        console.log('Villages from in-memory cache', cacheKey, "-->", JSON.stringify(memoryCached, null, 2));
         return;
       }
 
@@ -451,21 +468,78 @@ export const useBhulekhViewModel = () => {
 
   const fetchFasliForSelection = async (district, tehsil, village) => {
     if (!district || !tehsil || !village) return;
+    const districtCode = district.district_code_census;
+    const tehsilCode = tehsil.tehsil_code_census;
     const villageCode = getVillageCode(village);
-    const key = `${district.district_code_census}_${tehsil.tehsil_code_census}_${villageCode}`;
-    if (fasliLoadedForRef.current === key) return;
+    const key = `${districtCode}_${tehsilCode}_${villageCode}`;
+    const cacheKey = `fasli_${key}`;
 
+    if (fasliLoadedForRef.current === key && isFasliDataValid(fasliYearData)) {
+      return;
+    }
+
+    // 1. Return from in-memory cache if less than 48 hours old
+    const memoryCached = fasliCacheRef.current.get(cacheKey);
+    if (
+      memoryCached &&
+      Date.now() - memoryCached.timestamp < FASLI_CACHE_TTL_MS &&
+      isFasliDataValid(memoryCached.data)
+    ) {
+      fasliLoadedForRef.current = key;
+      setFasliYearData(memoryCached.data);
+      console.log('Fasli Data from in-memory cache', cacheKey, "-->", JSON.stringify(memoryCached.data, null, 2));
+      return;
+    }
+
+    // 2. Return from localStorage cache if less than 48 hours old
+    const storedRaw = localStorage.getItem(cacheKey);
+    if (storedRaw) {
+      try {
+        const parsed = JSON.parse(storedRaw);
+        const isFresh =
+          parsed &&
+          typeof parsed.timestamp === 'number' &&
+          Date.now() - parsed.timestamp < FASLI_CACHE_TTL_MS &&
+          isFasliDataValid(parsed.data);
+
+        if (isFresh) {
+          fasliCacheRef.current.set(cacheKey, parsed);
+          fasliLoadedForRef.current = key;
+          setFasliYearData(parsed.data);
+          return;
+        }
+        localStorage.removeItem(cacheKey);
+      } catch (e) {
+        console.error('Failed to parse cached fasli data', e);
+        localStorage.removeItem(cacheKey);
+      }
+    }
+
+    // 3. Deduplicate concurrent network fetches for the same district + tehsil + village
     fasliLoadedForRef.current = key;
     try {
-      const fasliData = await BhulekhService.getFasliYears(
-        district.district_code_census,
-        tehsil.tehsil_code_census,
-        villageCode
-      );
+      let requestPromise = inFlightFasliRef.current.get(cacheKey);
+      if (!requestPromise) {
+        requestPromise = BhulekhService.getFasliYears(
+          districtCode,
+          tehsilCode,
+          villageCode
+        );
+        inFlightFasliRef.current.set(cacheKey, requestPromise);
+      }
+
+      const fasliData = await requestPromise;
+      if (isFasliDataValid(fasliData)) {
+        const entry = { data: fasliData, timestamp: Date.now() };
+        fasliCacheRef.current.set(cacheKey, entry);
+        saveFasliToStorage(cacheKey, fasliData);
+      }
       setFasliYearData(fasliData);
     } catch (e) {
       fasliLoadedForRef.current = null;
       console.error('Error fetching fasli data', e);
+    } finally {
+      inFlightFasliRef.current.delete(cacheKey);
     }
   };
 
@@ -794,11 +868,13 @@ export const useBhulekhViewModel = () => {
     localStorage.removeItem(RECENT_LOCATIONS_KEY);
     localStorage.removeItem(LAST_LOCATION_KEY);
 
-    // Clear all village caches
+    // Clear all village and fasli caches
     villageCacheRef.current.clear();
     inFlightVillagesRef.current.clear();
+    fasliCacheRef.current.clear();
+    inFlightFasliRef.current.clear();
     Object.keys(localStorage).forEach(key => {
-      if (key.startsWith('village_')) {
+      if (key.startsWith('village_') || key.startsWith('fasli_')) {
         localStorage.removeItem(key);
       }
     });
