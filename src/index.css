@@ -379,7 +379,7 @@ html {
 
 .search-mode-group {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 
@@ -1029,6 +1029,112 @@ html {
   .hindi-keyboard-key {
     font-size: 17px;
     border-radius: 8px;
+  }
+}
+
+/* Land Type Virtual Keyboard Styles */
+.land-type-keyboard-container {
+  background-color: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 16px;
+  padding: 10px;
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: none;
+}
+
+:root[data-theme="dark"] .land-type-keyboard-container {
+  box-shadow: var(--md-elevation-1);
+}
+
+.land-type-desc-box {
+  background-color: rgba(103, 80, 164, 0.08);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 52px;
+  justify-content: center;
+}
+
+:root[data-theme="dark"] .land-type-desc-box {
+  background-color: rgba(208, 188, 255, 0.1);
+}
+
+.land-type-desc-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--md-sys-color-primary);
+}
+
+.land-type-desc-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--md-sys-color-on-surface);
+}
+
+.land-type-desc-placeholder {
+  margin: 0;
+  font-size: 13px;
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+.land-type-keyboard-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.land-type-keyboard-key {
+  min-height: 44px;
+  background-color: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  color: var(--md-sys-color-on-surface);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: var(--font-family);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+  padding: 6px 4px;
+  line-height: 1.2;
+  outline: none;
+  user-select: none;
+  transition: background-color 0.15s ease, transform 0.05s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.land-type-keyboard-key:active {
+  background-color: var(--md-sys-color-surface-variant);
+  border-color: var(--md-sys-color-outline);
+  transform: scale(0.95);
+}
+
+.land-type-keyboard-key.active {
+  background-color: var(--md-sys-color-primary);
+  border-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 380px) {
+  .land-type-keyboard-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+
+  .land-type-keyboard-key {
+    font-size: 12px;
+    border-radius: 10px;
   }
 }
 

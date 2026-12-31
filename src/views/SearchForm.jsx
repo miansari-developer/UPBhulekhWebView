@@ -3,11 +3,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useBhulekh } from '../hooks/useBhulekh';
 import { SearchIcon, CloseIcon } from '../components/Layout';
 import HindiKeyboard from '../components/HindiKeyboard';
+import LandTypeKeyboard from '../components/LandTypeKeyboard';
 
 const SEARCH_OPTIONS = [
   { value: 'khasra', label: 'खसरा संख्या' },
   { value: 'khata', label: 'खाता संख्या' },
-  { value: 'name', label: 'खातेदार नाम' }
+  { value: 'name', label: 'खातेदार नाम' },
+  { value: 'landType', label: 'भूमि श्रेणी' }
 ];
 
 const getSearchMeta = (searchBy) => {
@@ -16,7 +18,8 @@ const getSearchMeta = (searchBy) => {
       label: 'खसरा संख्या',
       placeholder: 'खसरा संख्या दर्ज करें',
       type: 'number',
-      inputMode: 'numeric'
+      inputMode: 'numeric',
+      readOnly: false
     };
   }
   if (searchBy === 'khata') {
@@ -24,14 +27,25 @@ const getSearchMeta = (searchBy) => {
       label: 'खाता संख्या',
       placeholder: 'खाता संख्या दर्ज करें',
       type: 'number',
-      inputMode: 'numeric'
+      inputMode: 'numeric',
+      readOnly: false
+    };
+  }
+  if (searchBy === 'landType') {
+    return {
+      label: 'Land Type',
+      placeholder: 'नीचे से भूमि का प्रकार चुनें',
+      type: 'text',
+      inputMode: 'none',
+      readOnly: true
     };
   }
   return {
     label: 'खातेदार का नाम',
     placeholder: 'खातेदार का नाम दर्ज करें',
     type: 'text',
-    inputMode: 'none'
+    inputMode: 'none',
+    readOnly: false
   };
 };
 
@@ -66,6 +80,13 @@ const SearchForm = () => {
   };
 
   const searchMeta = getSearchMeta(searchBy);
+
+  const handleModeChange = (nextMode) => {
+    if (nextMode !== searchBy) {
+      setSearchBy(nextMode);
+      setSearchValue('');
+    }
+  };
   const villageName = selectedVillage?.vname || selectedVillage?.village_name || '';
   const locationSummary = [
     selectedDistrict?.district_name,
@@ -108,7 +129,7 @@ const SearchForm = () => {
                   role="tab"
                   aria-selected={searchBy === option.value}
                   className={`search-mode-chip ${searchBy === option.value ? 'active' : ''}`}
-                  onClick={() => setSearchBy(option.value)}
+                  onClick={() => handleModeChange(option.value)}
                 >
                   {option.label}
                 </button>
@@ -128,8 +149,13 @@ const SearchForm = () => {
                 type={searchMeta.type}
                 placeholder={searchMeta.placeholder}
                 value={searchValue}
-                onChange={(e) => setSearchValue(e.target.value)}
+                onChange={(e) => {
+                  if (searchBy !== 'landType') {
+                    setSearchValue(e.target.value);
+                  }
+                }}
                 inputMode={searchMeta.inputMode}
+                readOnly={searchMeta.readOnly}
                 required
               />
               {searchValue && (
@@ -162,6 +188,13 @@ const SearchForm = () => {
             inputRef={nameInputRef}
             value={searchValue}
             onChange={setSearchValue}
+          />
+        )}
+
+        {searchBy === 'landType' && (
+          <LandTypeKeyboard
+            value={searchValue}
+            onSelect={(item) => setSearchValue(item.land_type)}
           />
         )}
       </div>

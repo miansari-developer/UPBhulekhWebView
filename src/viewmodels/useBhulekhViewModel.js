@@ -571,7 +571,7 @@ export const useBhulekhViewModel = () => {
 
   const performSearch = async () => {
     if (!searchValue) {
-      showToast("कृपया अपना खसरा संख्या, खाता संख्या या नाम दर्ज करें");
+      showToast("कृपया खसरा संख्या, खाता संख्या, नाम या भूमि का प्रकार चुनें");
       return false;
     }
     console.log("searchBy = ", searchBy, " searchValue = ", searchValue);
@@ -603,6 +603,13 @@ export const useBhulekhViewModel = () => {
         );
       } else if (searchBy === 'khata') {
         results = await BhulekhService.searchByKhata(
+          selectedDistrict.district_code_census,
+          selectedTehsil.tehsil_code_census,
+          selectedVillage.village_code_census,
+          searchValue
+        );
+      } else if (searchBy === 'landType') {
+        results = await BhulekhService.searchByLandType(
           selectedDistrict.district_code_census,
           selectedTehsil.tehsil_code_census,
           selectedVillage.village_code_census,
