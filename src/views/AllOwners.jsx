@@ -156,9 +156,6 @@ const AllOwners = () => {
                         {owner.father && (
                           <span className="owner-father">पिता/पति: {owner.father}</span>
                         )}
-                        {owner.village_code_census && (
-                          <span className="owner-meta">ग्राम कोड: {owner.village_code_census}</span>
-                        )}
                       </div>
                       <ChevronRightIcon />
                     </button>

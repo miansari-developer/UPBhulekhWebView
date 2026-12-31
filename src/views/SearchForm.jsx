@@ -34,7 +34,7 @@ const getSearchMeta = (searchBy) => {
   }
   if (searchBy === 'landType') {
     return {
-      label: 'Land Type',
+      label: 'भूमि श्रेणी',
       placeholder: 'नीचे से भूमि का प्रकार चुनें',
       type: 'text',
       inputMode: 'none',
