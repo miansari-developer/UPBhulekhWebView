@@ -119,6 +119,33 @@ const sortWithSelectionAndRecents = (list, getKey, selectedKey, recentKeys) => {
   return [...selected, ...recents, ...others];
 };
 
+const saveVillagesToStorage = (cacheKey, villageData) => {
+  if (!Array.isArray(villageData) || villageData.length === 0) return;
+
+  const serialized = JSON.stringify(villageData);
+  try {
+    localStorage.setItem(cacheKey, serialized);
+  } catch (e) {
+    console.warn('localStorage quota exceeded while caching villages, evicting older entries', e);
+    try {
+      const villageKeys = Object.keys(localStorage).filter(
+        (key) => key.startsWith('village_') && key !== cacheKey
+      );
+      for (const key of villageKeys) {
+        localStorage.removeItem(key);
+        try {
+          localStorage.setItem(cacheKey, serialized);
+          return;
+        } catch {
+          // Continue evicting until space is freed
+        }
+      }
+    } catch {
+      // Ignore storage errors; in-memory cache still holds the data
+    }
+  }
+};
+
 export const useBhulekhViewModel = () => {
   const [theme, setTheme] = useState(getInitialTheme);
   const [initialLocation] = useState(loadInitialLocation);
@@ -143,6 +170,8 @@ export const useBhulekhViewModel = () => {
   const toastTimeout = useRef(null);
   const fasliLoadedForRef = useRef(null);
   const authCalledRef = useRef(false);
+  const villageCacheRef = useRef(new Map());
+  const inFlightVillagesRef = useRef(new Map());
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -329,13 +358,24 @@ export const useBhulekhViewModel = () => {
       if (!district || !tehsil) return;
 
       setVillageFetchError(null);
-      const cacheKey = `village_${district.district_code_census}_${tehsil.tehsil_code_census}`;
-      const cachedVillages = localStorage.getItem(cacheKey);
+      const districtCode = district.district_code_census;
+      const tehsilCode = tehsil.tehsil_code_census;
+      const cacheKey = `village_${districtCode}_${tehsilCode}`;
 
+      // 1. Return from in-memory cache if available
+      const memoryCached = villageCacheRef.current.get(cacheKey);
+      if (Array.isArray(memoryCached) && memoryCached.length > 0) {
+        setVillages(memoryCached);
+        return;
+      }
+
+      // 2. Return from localStorage cache if available
+      const cachedVillages = localStorage.getItem(cacheKey);
       if (cachedVillages) {
         try {
           const parsed = JSON.parse(cachedVillages);
           if (Array.isArray(parsed) && parsed.length > 0) {
+            villageCacheRef.current.set(cacheKey, parsed);
             setVillages(parsed);
             return;
           }
@@ -345,19 +385,27 @@ export const useBhulekhViewModel = () => {
         }
       }
 
+      // 3. Deduplicate concurrent network fetches for the same district + tehsil
       setVillages([]);
       setIsFetchingVillages(true);
       try {
-        const villageData = await BhulekhService.getVillages(
-          district.district_code_census,
-          tehsil.tehsil_code_census
-        );
-        setVillages(villageData);
-        localStorage.setItem(cacheKey, JSON.stringify(villageData));
+        let requestPromise = inFlightVillagesRef.current.get(cacheKey);
+        if (!requestPromise) {
+          requestPromise = BhulekhService.getVillages(districtCode, tehsilCode);
+          inFlightVillagesRef.current.set(cacheKey, requestPromise);
+        }
+
+        const villageData = await requestPromise;
+        if (Array.isArray(villageData) && villageData.length > 0) {
+          villageCacheRef.current.set(cacheKey, villageData);
+          saveVillagesToStorage(cacheKey, villageData);
+        }
+        setVillages(Array.isArray(villageData) ? villageData : []);
       } catch (e) {
         setVillageFetchError(e.message || 'Failed to fetch villages');
         showToast('Error fetching villages:' + e.message);
       } finally {
+        inFlightVillagesRef.current.delete(cacheKey);
         setIsFetchingVillages(false);
       }
     },
@@ -747,6 +795,8 @@ export const useBhulekhViewModel = () => {
     localStorage.removeItem(LAST_LOCATION_KEY);
 
     // Clear all village caches
+    villageCacheRef.current.clear();
+    inFlightVillagesRef.current.clear();
     Object.keys(localStorage).forEach(key => {
       if (key.startsWith('village_')) {
         localStorage.removeItem(key);
