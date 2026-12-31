@@ -34,6 +34,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 body,
 html {
   margin: 0;
@@ -61,6 +65,7 @@ html {
   margin: 0 auto;
   background-color: var(--md-sys-color-surface);
   position: relative;
+  overflow-x: clip;
 }
 
 :root[data-theme="dark"] .android-app-container {
@@ -145,6 +150,71 @@ html {
   flex: 1;
   display: flex;
   flex-direction: column;
+}
+
+/* Smooth Page Transitions */
+.page-transition {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.page-enter-forward {
+  animation: pageSlideInRight 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.page-enter-back {
+  animation: pageSlideInLeft 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.page-enter-fade {
+  animation: pageFadeIn 0.18s ease-out both;
+}
+
+@keyframes pageSlideInRight {
+  from {
+    opacity: 0.6;
+    transform: translate3d(18px, 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageSlideInLeft {
+  from {
+    opacity: 0.6;
+    transform: translate3d(-18px, 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageFadeIn {
+  from {
+    opacity: 0.6;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-forward,
+  .page-enter-back,
+  .page-enter-fade {
+    animation: none;
+  }
 }
 
 .list-item {

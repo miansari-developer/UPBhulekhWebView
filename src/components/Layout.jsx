@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { useBhulekh } from '../hooks/useBhulekh';
 import districtsData from '../assets/districts.json';
 import tehsilsData from '../assets/tehsils.json';
@@ -56,6 +56,7 @@ export const MoonIcon = () => (
 const Layout = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const [showMenu, setShowMenu] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const menuRef = useRef(null);
@@ -84,9 +85,17 @@ const Layout = ({ children }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    setShowMenu(false);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
   }, [location.pathname]);
+
+  const isMenuVisible = showMenu && location.pathname === '/' && !isSearching;
+
+  const getTransitionClass = () => {
+    if (navigationType === 'POP') return 'page-transition page-enter-back';
+    if (navigationType === 'PUSH') return 'page-transition page-enter-forward';
+    return 'page-transition page-enter-fade';
+  };
 
   const handleBack = () => {
     if (isSearching) {
@@ -209,7 +218,7 @@ const Layout = ({ children }) => {
                   <button className="icon-button" onClick={() => setShowMenu(!showMenu)} aria-label="More options">
                     <MoreIcon />
                   </button>
-                  {showMenu && (
+                  {isMenuVisible && (
                     <div className="dropdown-menu">
                       <button className="menu-item" onClick={() => {
                         setShowMenu(false);
@@ -228,7 +237,9 @@ const Layout = ({ children }) => {
       </header>
 
       <main className="list-container">
-        {children}
+        <div key={location.pathname} className={getTransitionClass()}>
+          {children}
+        </div>
       </main>
 
       {toast.show && (

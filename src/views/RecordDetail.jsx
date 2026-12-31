@@ -189,7 +189,7 @@ const RecordDetail = () => {
   }, [detailHtml]);
 
   return (
-    <div className="record-detail-container" style={{
+    <div className="record-detail-container page-transition page-enter-forward" style={{
       position: 'fixed',
       top: 0,
       left: 0,
