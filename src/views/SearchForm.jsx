@@ -5,12 +5,18 @@ import { SearchIcon, CloseIcon } from '../components/Layout';
 import HindiKeyboard from '../components/HindiKeyboard';
 import LandTypeKeyboard from '../components/LandTypeKeyboard';
 
+const ChevronDownIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z" />
+  </svg>
+);
+
 const SEARCH_OPTIONS = [
   { value: 'khasra', label: 'खसरा संख्या' },
   { value: 'khata', label: 'खाता संख्या' },
   { value: 'name', label: 'खातेदार नाम' },
   { value: 'landType', label: 'भूमि श्रेणी' },
-  { value: 'allOwner', label: 'सभी खातेदार', fullSpan: true },
+  { value: 'allOwner', label: 'सभी खातेदार' },
 ];
 
 const getSearchMeta = (searchBy) => {
@@ -127,26 +133,30 @@ const SearchForm = () => {
         <form className="search-form-card" onSubmit={onSearch}>
           <div className="form-group">
             <label className="form-label" htmlFor="fasli-year-select">फसली वर्ष</label>
-            <select id="fasli-year-select" className="form-select">
-              <option value="999">वर्तमान फसली</option>
-            </select>
+            <div className="form-select-wrapper">
+              <select id="fasli-year-select" className="form-select">
+                <option value="999">वर्तमान फसली</option>
+              </select>
+              <ChevronDownIcon />
+            </div>
           </div>
 
           <div className="form-group">
-            <span className="form-label">खोज का विकल्प चुनें</span>
-            <div className="search-mode-group" role="tablist" aria-label="खोज का विकल्प">
-              {SEARCH_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={searchBy === option.value}
-                  className={`search-mode-chip ${searchBy === option.value ? 'active' : ''} ${option.fullSpan ? 'full-span' : ''}`}
-                  onClick={() => handleModeChange(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
+            <label className="form-label" htmlFor="search-option-select">खोज का विकल्प चुनें</label>
+            <div className="form-select-wrapper">
+              <select
+                id="search-option-select"
+                className="form-select"
+                value={searchBy}
+                onChange={(e) => handleModeChange(e.target.value)}
+              >
+                {SEARCH_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDownIcon />
             </div>
           </div>
 
@@ -198,11 +208,16 @@ const SearchForm = () => {
             className="submit-button search-submit-button"
             disabled={isBusy}
           >
-            {isBusy
-              ? 'खोज की जा रही है...'
-              : searchBy === 'allOwner'
-                ? 'सभी खातेदार देखें'
-                : 'खोजें'}
+            {isBusy ? (
+              <>
+                <span className="button-spinner" aria-hidden="true" />
+                <span>खोज की जा रही है...</span>
+              </>
+            ) : searchBy === 'allOwner' ? (
+              'सभी खातेदार देखें'
+            ) : (
+              'खोजें'
+            )}
           </button>
         </form>
 
