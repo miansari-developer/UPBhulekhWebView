@@ -425,7 +425,8 @@ html {
   background-color: rgba(208, 188, 255, 0.1);
 }
 
-.form-input-wrapper {
+.form-input-wrapper,
+.form-select-wrapper {
   position: relative;
   display: flex;
   align-items: center;
@@ -443,6 +444,23 @@ html {
   font-family: var(--font-family);
   outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 42px;
+  cursor: pointer;
+}
+
+.form-select-wrapper > svg {
+  position: absolute;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  fill: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
 }
 
 .form-input-wrapper .form-input {
