@@ -3,7 +3,7 @@ import webViewBridge from '../WebViewBridge';
 export const BhulekhService = {
   authenticateByClick: () => {
     webViewBridge.executeInWebViewB(
-      `document.querySelector('.card-1')?.click();`
+      `document.querySelector('.service-dropdown ul > li:nth-child(1) > button')?.click();`
     );
   },
   getVillages: async (districtCode, tehsilCode) => {
