@@ -865,6 +865,96 @@ html {
   opacity: 0.7;
 }
 
+/* Recent Locations List */
+.recent-locations-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.recent-locations-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+  padding: 0 4px;
+}
+
+.recent-locations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recent-location-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-family);
+  box-shadow: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.recent-location-item:hover,
+.recent-location-item:active {
+  border-color: var(--md-sys-color-primary);
+  background-color: rgba(103, 80, 164, 0.06);
+}
+
+:root[data-theme="dark"] .recent-location-item {
+  box-shadow: var(--md-elevation-1);
+}
+
+:root[data-theme="dark"] .recent-location-item:hover,
+:root[data-theme="dark"] .recent-location-item:active {
+  background-color: rgba(208, 188, 255, 0.08);
+}
+
+.recent-location-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.recent-location-title {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recent-location-subtitle {
+  font-size: 13px;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recent-location-item > svg:last-child {
+  width: 24px;
+  height: 24px;
+  fill: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
 /* Location Selector Bottom Sheet */
 .bottom-sheet-root {
   position: fixed;

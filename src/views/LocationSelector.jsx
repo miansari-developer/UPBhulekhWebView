@@ -16,6 +16,12 @@ const CheckIcon = () => (
   </svg>
 );
 
+const HistoryIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+    <path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z" />
+  </svg>
+);
+
 const getVillageCode = (village) =>
   village?.village_code_census || village?.vcode || '';
 
@@ -39,7 +45,9 @@ const LocationSelector = () => {
     selectedDistrict,
     selectedTehsil,
     selectedVillage,
+    recentLocations,
     prepareSearchForProceed,
+    selectRecentLocation,
     showToast
   } = useBhulekh();
   const navigate = useNavigate();
@@ -88,6 +96,12 @@ const LocationSelector = () => {
     const tehsilCode = selectedTehsil.tehsil_code_census;
     const villageCode = getVillageCode(selectedVillage);
     navigate(`/district/${districtCode}/tehsil/${tehsilCode}/village/${villageCode}/search`);
+  };
+
+  const onRecentLocationClick = (entry) => {
+    const target = selectRecentLocation(entry);
+    if (!target) return;
+    navigate(`/district/${target.districtCode}/tehsil/${target.tehsilCode}/village/${target.villageCode}/search`);
   };
 
   const villageDisplayCode = selectedVillage?.vcode || selectedVillage?.village_code_census || '';
@@ -195,6 +209,49 @@ const LocationSelector = () => {
         >
           आगे बढ़ें
         </button>
+
+        {recentLocations.length > 0 && (
+          <section className="recent-locations-section" aria-label="पिछले खोजे गए स्थान">
+            <h3 className="recent-locations-title">पिछले खोजे गए स्थान</h3>
+            <div className="recent-locations-list">
+              {recentLocations.map((entry) => {
+                const distCode = entry.district?.district_code_census || '';
+                const tehCode = entry.tehsil?.tehsil_code_census || '';
+                const vilCode = entry.village?.vcode || entry.village?.village_code_census || '';
+                const key = `${distCode}_${tehCode}_${getVillageCode(entry.village)}`;
+                const villageTitle = formatOneLine(
+                  getVillageName(entry.village),
+                  getVillageEnglishName(entry.village),
+                  vilCode
+                );
+                const parentText = [
+                  entry.district?.district_name,
+                  entry.tehsil?.tehsil_name
+                ]
+                  .filter(Boolean)
+                  .join(' » ');
+
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="recent-location-item"
+                    onClick={() => onRecentLocationClick(entry)}
+                  >
+                    <div className="recent-location-icon">
+                      <HistoryIcon />
+                    </div>
+                    <div className="location-field-content">
+                      <span className="recent-location-title">{villageTitle}</span>
+                      <span className="recent-location-subtitle">{parentText}</span>
+                    </div>
+                    <ChevronRightIcon />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
 
       {isSheetOpen && (
