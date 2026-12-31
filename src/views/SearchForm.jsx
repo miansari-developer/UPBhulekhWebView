@@ -1,17 +1,52 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useBhulekh } from '../hooks/useBhulekh';
+import { SearchIcon, CloseIcon } from '../components/Layout';
 import HindiKeyboard from '../components/HindiKeyboard';
+
+const SEARCH_OPTIONS = [
+  { value: 'khasra', label: 'खसरा संख्या' },
+  { value: 'khata', label: 'खाता संख्या' },
+  { value: 'name', label: 'खातेदार नाम' }
+];
+
+const getSearchMeta = (searchBy) => {
+  if (searchBy === 'khasra') {
+    return {
+      label: 'खसरा संख्या',
+      placeholder: 'खसरा संख्या दर्ज करें',
+      type: 'number',
+      inputMode: 'numeric'
+    };
+  }
+  if (searchBy === 'khata') {
+    return {
+      label: 'खाता संख्या',
+      placeholder: 'खाता संख्या दर्ज करें',
+      type: 'number',
+      inputMode: 'numeric'
+    };
+  }
+  return {
+    label: 'खातेदार का नाम',
+    placeholder: 'खातेदार का नाम दर्ज करें',
+    type: 'text',
+    inputMode: 'none'
+  };
+};
 
 const SearchForm = () => {
   const { districtCode, tehsilCode, villageCode } = useParams();
   const {
+    selectedDistrict,
+    selectedTehsil,
     selectedVillage,
     searchBy,
     setSearchBy,
     searchValue,
     setSearchValue,
-    performSearch
+    performSearch,
+    isSearchingResults
   } = useBhulekh();
   const navigate = useNavigate();
   const nameInputRef = useRef(null);
@@ -22,60 +57,115 @@ const SearchForm = () => {
     }
   }, [selectedVillage, navigate]);
 
-  const onSearch = async () => {
+  const onSearch = async (e) => {
+    if (e) e.preventDefault();
     const success = await performSearch();
     if (success) {
       navigate(`/district/${districtCode}/tehsil/${tehsilCode}/village/${villageCode}/results`);
     }
   };
 
+  const searchMeta = getSearchMeta(searchBy);
+  const villageName = selectedVillage?.vname || selectedVillage?.village_name || '';
+  const locationSummary = [
+    selectedDistrict?.district_name,
+    selectedTehsil?.tehsil_name,
+    villageName
+  ]
+    .filter(Boolean)
+    .join(' » ');
+
   return (
     <div className="search-form-container">
-      <div className="search-form">
-        <label className="form-label">फसली वर्ष</label>
-        <select className="form-select">
-          <option value="999">वर्तमान फसली</option>
-        </select>
+      <div className="search-form-wrapper">
+        <div className="page-section-header">
+          <div className="page-section-icon">
+            <SearchIcon />
+          </div>
+          <div className="page-section-text">
+            <h2 className="page-section-title">खतौनी खोजें</h2>
+            <p className="page-section-subtitle">
+              {locationSummary || 'खसरा, खाता या खातेदार के नाम से खोजें'}
+            </p>
+          </div>
+        </div>
 
-        <label className="form-label">खोज का विकल्प चुनें</label>
-        <select className="form-select" value={searchBy} onChange={e => setSearchBy(e.target.value)}>
-          <option value="khasra">खसरा संख्या से</option>
-          <option value="khata">खाता संख्या से</option>
-          <option value="name">खातेदार के नाम से</option>
-        </select>
+        <form className="search-form-card" onSubmit={onSearch}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="fasli-year-select">फसली वर्ष</label>
+            <select id="fasli-year-select" className="form-select">
+              <option value="999">वर्तमान फसली</option>
+            </select>
+          </div>
 
-        <label className="form-label">
-          {searchBy === 'khasra' ? 'खसरा संख्या' : searchBy === 'khata' ? 'खाता संख्या' : 'खातेदार का नाम'}
-        </label>
-        <input
-          ref={nameInputRef}
-          className="form-input"
-          type={`${searchBy === 'khasra' ? 'number' : searchBy === 'khata' ? 'number' : 'text'}`}
-          placeholder={`${searchBy === 'khasra' ? 'खसरा संख्या' : searchBy === 'khata' ? 'खाता संख्या' : 'खातेदार का नाम'} दर्ज करें`}
-          value={searchValue}
-          onChange={e => setSearchValue(e.target.value)}
-          inputMode={searchBy === 'name' ? 'none' : undefined}
-          required
-        />
+          <div className="form-group">
+            <span className="form-label">खोज का विकल्प चुनें</span>
+            <div className="search-mode-group" role="tablist" aria-label="खोज का विकल्प">
+              {SEARCH_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={searchBy === option.value}
+                  className={`search-mode-chip ${searchBy === option.value ? 'active' : ''}`}
+                  onClick={() => setSearchBy(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <button
-          className="submit-button"
-          onClick={onSearch}
-        >
-          खोजें
-        </button>
+          <div className="form-group">
+            <label className="form-label" htmlFor="bhulekh-search-input">
+              {searchMeta.label}
+            </label>
+            <div className="form-input-wrapper">
+              <input
+                id="bhulekh-search-input"
+                ref={nameInputRef}
+                className="form-input"
+                type={searchMeta.type}
+                placeholder={searchMeta.placeholder}
+                value={searchValue}
+                onChange={(e) => setSearchValue(e.target.value)}
+                inputMode={searchMeta.inputMode}
+                required
+              />
+              {searchValue && (
+                <button
+                  type="button"
+                  className="form-input-clear"
+                  onClick={() => {
+                    setSearchValue('');
+                    nameInputRef.current?.focus();
+                  }}
+                  aria-label="Clear input"
+                >
+                  <CloseIcon />
+                </button>
+              )}
+            </div>
+          </div>
 
+          <button
+            type="submit"
+            className="submit-button search-submit-button"
+            disabled={isSearchingResults}
+          >
+            {isSearchingResults ? 'खोज की जा रही है...' : 'खोजें'}
+          </button>
+        </form>
+
+        {searchBy === 'name' && (
+          <HindiKeyboard
+            inputRef={nameInputRef}
+            value={searchValue}
+            onChange={setSearchValue}
+          />
+        )}
       </div>
-
-      {searchBy === 'name' && (
-        <HindiKeyboard
-          inputRef={nameInputRef}
-          value={searchValue}
-          onChange={setSearchValue}
-        />
-      )}
     </div>
-
   );
 };
 
