@@ -59,7 +59,7 @@ class WebViewBridgeService {
   /**
    * Execute JavaScript inside WebView-B with a timeout to prevent hanging promises.
    */
-  executeInWebViewB(code, timeoutMs = 20000) {
+  executeInWebViewB(code, timeoutMs = 40000) {
     console.log(`📌 Code pushed in requestQueue -->\n${code}`);
 
     return new Promise((resolve, reject) => {
