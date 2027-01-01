@@ -1,7 +1,5 @@
 import { Routes, Route } from 'react-router-dom';
 import LocationSelector from '../views/LocationSelector';
-import TehsilList from '../views/TehsilList';
-import VillageList from '../views/VillageList';
 import SearchForm from '../views/SearchForm';
 import SearchResults from '../views/SearchResults';
 import AllOwners from '../views/AllOwners';
@@ -16,11 +14,10 @@ const AppRoutes = () => {
         <Layout>
           <Routes>
             <Route path="/" element={<LocationSelector />} />
-            <Route path="/district/:districtCode/tehsils" element={<TehsilList />} />
-            <Route path="/district/:districtCode/tehsil/:tehsilCode/villages" element={<VillageList />} />
             <Route path="/district/:districtCode/tehsil/:tehsilCode/village/:villageCode/search" element={<SearchForm />} />
             <Route path="/district/:districtCode/tehsil/:tehsilCode/village/:villageCode/owners" element={<AllOwners />} />
             <Route path="/district/:districtCode/tehsil/:tehsilCode/village/:villageCode/results" element={<SearchResults />} />
+            <Route path="*" element={<LocationSelector />} />
           </Routes>
         </Layout>
       } />

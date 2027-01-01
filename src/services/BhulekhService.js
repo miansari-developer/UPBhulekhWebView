@@ -2,9 +2,11 @@ import webViewBridge from '../WebViewBridge';
 
 export const BhulekhService = {
   authenticateByClick: () => {
-    webViewBridge.executeInWebViewB(
-      `document.querySelector('.service-dropdown ul > li:nth-child(1) > button')?.click();`
-    );
+    webViewBridge
+      .executeInWebViewB(
+        `document.querySelector('.service-dropdown ul > li:nth-child(1) > button')?.click();`
+      )
+      .catch(() => {});
   },
   getVillages: async (districtCode, tehsilCode) => {
     const villageData = await webViewBridge.executeInWebViewB(

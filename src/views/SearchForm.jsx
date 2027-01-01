@@ -62,6 +62,7 @@ const SearchForm = () => {
     selectedDistrict,
     selectedTehsil,
     selectedVillage,
+    fasliYearData,
     fasliYear,
     setFasliYear,
     searchBy,
@@ -70,6 +71,7 @@ const SearchForm = () => {
     setSearchValue,
     performSearch,
     fetchAllOwners,
+    hydrateLocationFromParams,
     isSearchingResults,
     isFetchingOwners,
     searchPhase,
@@ -84,10 +86,18 @@ const SearchForm = () => {
   }, [resetSearchStatus]);
 
   useEffect(() => {
+    let active = true;
     if (!selectedVillage) {
-      navigate('/');
+      hydrateLocationFromParams(districtCode, tehsilCode, villageCode).then((ok) => {
+        if (active && !ok) {
+          navigate('/');
+        }
+      });
     }
-  }, [selectedVillage, navigate]);
+    return () => {
+      active = false;
+    };
+  }, [selectedVillage, districtCode, tehsilCode, villageCode, hydrateLocationFromParams, navigate]);
 
   const onSearch = async (e) => {
     if (e) e.preventDefault();
@@ -104,6 +114,33 @@ const SearchForm = () => {
       navigate(`/district/${districtCode}/tehsil/${tehsilCode}/village/${villageCode}/results`);
     }
   };
+
+  const fasliOptions = (() => {
+    const rawList = Array.isArray(fasliYearData)
+      ? fasliYearData
+      : fasliYearData && typeof fasliYearData === 'object'
+        ? [fasliYearData]
+        : [];
+    const normalized = rawList
+      .map((item) => {
+        if (typeof item === 'string' || typeof item === 'number') {
+          const val = String(item);
+          return { value: val, label: val };
+        }
+        if (item && typeof item === 'object') {
+          const val = String(item.value ?? item.fasli_year ?? item.code ?? item.id ?? '');
+          const label = String(item.text ?? item.label ?? item.fasli_year_desc ?? item.name ?? val);
+          return val ? { value: val, label } : null;
+        }
+        return null;
+      })
+      .filter(Boolean);
+
+    if (!normalized.some((opt) => opt.value === '999')) {
+      normalized.unshift({ value: '999', label: 'वर्तमान फसली' });
+    }
+    return normalized;
+  })();
 
   const isBusy = isSearchingResults || isFetchingOwners || searchPhase !== 'idle';
   const busyText =
@@ -153,7 +190,11 @@ const SearchForm = () => {
                 value={fasliYear}
                 onChange={(e) => setFasliYear(e.target.value)}
               >
-                <option value="999">वर्तमान फसली</option>
+                {fasliOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
               <ChevronDownIcon />
             </div>

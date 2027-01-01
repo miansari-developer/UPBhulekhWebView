@@ -2,12 +2,14 @@ import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import districtsData from '../assets/districts.json';
 import tehsilsData from '../assets/tehsils.json';
 import { BhulekhService } from '../services/BhulekhService';
+import { CacheService } from '../services/CacheService';
 
 const LAST_LOCATION_KEY = 'last_selected_location';
 const RECENT_DISTRICTS_KEY = 'recent_districts';
 const RECENT_TEHSILS_KEY = 'recent_tehsils';
 const RECENT_VILLAGES_KEY = 'recent_villages';
 const RECENT_LOCATIONS_KEY = 'recent_locations';
+const DETAIL_HTML_SESSION_KEY = 'last_detail_html';
 const THEME_KEY = 'app_theme';
 const FASLI_CACHE_TTL_MS = 48 * 60 * 60 * 1000;
 const SEARCH_RESULT_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -121,53 +123,9 @@ const sortWithSelectionAndRecents = (list, getKey, selectedKey, recentKeys) => {
   return [...selected, ...recents, ...others];
 };
 
-const saveCacheWithEviction = (cacheKey, payload, evictPrefixes = ['village_', 'fasli_']) => {
-  const serialized = JSON.stringify(payload);
-  try {
-    localStorage.setItem(cacheKey, serialized);
-  } catch (e) {
-    console.warn('localStorage quota exceeded while caching data, evicting older entries', e);
-    try {
-      const candidateKeys = Object.keys(localStorage).filter(
-        (key) => key !== cacheKey && evictPrefixes.some((prefix) => key.startsWith(prefix))
-      );
-      for (const key of candidateKeys) {
-        localStorage.removeItem(key);
-        try {
-          localStorage.setItem(cacheKey, serialized);
-          return;
-        } catch {
-          // Continue evicting until space is freed
-        }
-      }
-    } catch {
-      // Ignore storage errors; in-memory cache still holds the data
-    }
-  }
-};
-
-const saveVillagesToStorage = (cacheKey, villageData) => {
-  if (!Array.isArray(villageData) || villageData.length === 0) return;
-  saveCacheWithEviction(cacheKey, villageData, ['village_']);
-};
-
 const isFasliDataValid = (data) => {
   if (Array.isArray(data)) return data.length > 0;
   return Boolean(data && typeof data === 'object' && Object.keys(data).length > 0);
-};
-
-const saveFasliToStorage = (cacheKey, fasliData) => {
-  if (!isFasliDataValid(fasliData)) return;
-  saveCacheWithEviction(cacheKey, { data: fasliData, timestamp: Date.now() }, ['fasli_', 'village_']);
-};
-
-const saveSearchResultToStorage = (cacheKey, results) => {
-  if (!Array.isArray(results) || results.length === 0) return;
-  saveCacheWithEviction(
-    cacheKey,
-    { data: results, timestamp: Date.now() },
-    ['searchresult_', 'fasli_', 'village_']
-  );
 };
 
 export const useBhulekhViewModel = () => {
@@ -186,10 +144,17 @@ export const useBhulekhViewModel = () => {
   const [searchResults, setSearchResults] = useState([]);
   const [allOwners, setAllOwners] = useState([]);
   const [selectedResult, setSelectedResult] = useState(null);
-  const [detailHtml, setDetailHtml] = useState('');
+  const [detailHtml, setDetailHtml] = useState(() => {
+    try {
+      return sessionStorage.getItem(DETAIL_HTML_SESSION_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [isSearchingResults, setIsSearchingResults] = useState(false);
   const [isFetchingOwners, setIsFetchingOwners] = useState(false);
   const [searchPhase, setSearchPhase] = useState('idle'); // 'idle' | 'fetching' | 'parsing'
+  const [lastSearchFromCache, setLastSearchFromCache] = useState(false);
   const [isFetchingVillages, setIsFetchingVillages] = useState(false);
   const [villageFetchError, setVillageFetchError] = useState(null);
   const [toast, setToast] = useState({ show: false, message: '' });
@@ -201,6 +166,7 @@ export const useBhulekhViewModel = () => {
   const fasliCacheRef = useRef(new Map());
   const inFlightFasliRef = useRef(new Map());
   const searchResultCacheRef = useRef(new Map());
+  const ownersCacheRef = useRef(new Map());
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -399,20 +365,12 @@ export const useBhulekhViewModel = () => {
         return;
       }
 
-      // 2. Return from localStorage cache if available
-      const cachedVillages = localStorage.getItem(cacheKey);
-      if (cachedVillages) {
-        try {
-          const parsed = JSON.parse(cachedVillages);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            villageCacheRef.current.set(cacheKey, parsed);
-            setVillages(parsed);
-            return;
-          }
-        } catch (e) {
-          console.error('Failed to parse cached villages', e);
-          localStorage.removeItem(cacheKey);
-        }
+      // 2. Return from IndexedDB / legacy localStorage cache if available
+      const cachedVillages = await CacheService.get(cacheKey);
+      if (Array.isArray(cachedVillages) && cachedVillages.length > 0) {
+        villageCacheRef.current.set(cacheKey, cachedVillages);
+        setVillages(cachedVillages);
+        return;
       }
 
       // 3. Deduplicate concurrent network fetches for the same district + tehsil
@@ -428,7 +386,7 @@ export const useBhulekhViewModel = () => {
         const villageData = await requestPromise;
         if (Array.isArray(villageData) && villageData.length > 0) {
           villageCacheRef.current.set(cacheKey, villageData);
-          saveVillagesToStorage(cacheKey, villageData);
+          await CacheService.set(cacheKey, villageData);
         }
         setVillages(Array.isArray(villageData) ? villageData : []);
       } catch (e) {
@@ -504,28 +462,13 @@ export const useBhulekhViewModel = () => {
       return;
     }
 
-    // 2. Return from localStorage cache if less than 48 hours old
-    const storedRaw = localStorage.getItem(cacheKey);
-    if (storedRaw) {
-      try {
-        const parsed = JSON.parse(storedRaw);
-        const isFresh =
-          parsed &&
-          typeof parsed.timestamp === 'number' &&
-          Date.now() - parsed.timestamp < FASLI_CACHE_TTL_MS &&
-          isFasliDataValid(parsed.data);
-
-        if (isFresh) {
-          fasliCacheRef.current.set(cacheKey, parsed);
-          fasliLoadedForRef.current = key;
-          setFasliYearData(parsed.data);
-          return;
-        }
-        localStorage.removeItem(cacheKey);
-      } catch (e) {
-        console.error('Failed to parse cached fasli data', e);
-        localStorage.removeItem(cacheKey);
-      }
+    // 2. Return from IndexedDB / legacy localStorage cache if less than 48 hours old
+    const storedFasli = await CacheService.get(cacheKey, FASLI_CACHE_TTL_MS);
+    if (isFasliDataValid(storedFasli)) {
+      fasliCacheRef.current.set(cacheKey, { data: storedFasli, timestamp: Date.now() });
+      fasliLoadedForRef.current = key;
+      setFasliYearData(storedFasli);
+      return;
     }
 
     // 3. Deduplicate concurrent network fetches for the same district + tehsil + village
@@ -545,7 +488,7 @@ export const useBhulekhViewModel = () => {
       if (isFasliDataValid(fasliData)) {
         const entry = { data: fasliData, timestamp: Date.now() };
         fasliCacheRef.current.set(cacheKey, entry);
-        saveFasliToStorage(cacheKey, fasliData);
+        await CacheService.set(cacheKey, fasliData);
       }
       setFasliYearData(fasliData);
     } catch (e) {
@@ -599,6 +542,73 @@ export const useBhulekhViewModel = () => {
       return updated;
     });
   };
+
+  const removeRecentLocation = useCallback((entry) => {
+    if (!entry?.district || !entry?.tehsil || !entry?.village) return;
+    const keyToRemove = getLocationKey(entry.district, entry.tehsil, entry.village);
+    setRecentLocations((prev) => {
+      const updated = prev.filter(
+        (item) => getLocationKey(item.district, item.tehsil, item.village) !== keyToRemove
+      );
+      localStorage.setItem(RECENT_LOCATIONS_KEY, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const hydrateLocationFromParams = useCallback(
+    async (districtCode, tehsilCode, villageCode) => {
+      if (!districtCode || !tehsilCode || !villageCode) return false;
+
+      if (
+        selectedDistrict?.district_code_census === districtCode &&
+        selectedTehsil?.tehsil_code_census === tehsilCode &&
+        getVillageCode(selectedVillage) === villageCode
+      ) {
+        return true;
+      }
+
+      const district =
+        districtsData.find((d) => d.district_code_census === districtCode) || null;
+      if (!district) return false;
+
+      const tehsilList = tehsilsData[districtCode] || [];
+      const tehsil =
+        tehsilList.find((t) => t.tehsil_code_census === tehsilCode) || null;
+      if (!tehsil) return false;
+
+      let village = null;
+      const matchedRecent = recentLocations.find(
+        (item) =>
+          item.district?.district_code_census === districtCode &&
+          item.tehsil?.tehsil_code_census === tehsilCode &&
+          getVillageCode(item.village) === villageCode
+      );
+      if (matchedRecent) {
+        village = matchedRecent.village;
+      }
+
+      const cacheKey = `village_${districtCode}_${tehsilCode}`;
+      const cachedVillages =
+        villageCacheRef.current.get(cacheKey) || (await CacheService.get(cacheKey));
+      if (Array.isArray(cachedVillages) && cachedVillages.length > 0) {
+        villageCacheRef.current.set(cacheKey, cachedVillages);
+        setVillages(cachedVillages);
+        if (!village) {
+          village =
+            cachedVillages.find((v) => getVillageCode(v) === villageCode) || null;
+        }
+      }
+
+      if (!village) return false;
+
+      setSelectedDistrict(district);
+      setSelectedTehsil(tehsil);
+      setSelectedVillage(village);
+      saveLastLocation(district, tehsil, village);
+      return true;
+    },
+    [selectedDistrict, selectedTehsil, selectedVillage, recentLocations]
+  );
 
   const prepareSearchForProceed = () => {
     if (!selectedDistrict || !selectedTehsil || !selectedVillage) {
@@ -751,13 +761,44 @@ export const useBhulekhViewModel = () => {
     setIsFetchingOwners(false);
   }, []);
 
-  const fetchAllOwners = async () => {
+  const fetchAllOwners = async (options = {}) => {
+    const { forceRefresh = false } = options;
     if (!selectedDistrict || !selectedTehsil || !selectedVillage) {
       showToast("कृपया जिला, तहसील और ग्राम चुनें");
       return false;
     }
 
+    const districtCode = selectedDistrict.district_code_census;
+    const tehsilCode = selectedTehsil.tehsil_code_census;
+    const villageCode = getVillageCode(selectedVillage);
+    const cacheKey = `owners_${districtCode}_${tehsilCode}_${villageCode}`;
+
     tryShowInterstitial();
+
+    if (!forceRefresh) {
+      const memoryCached = ownersCacheRef.current.get(cacheKey);
+      if (
+        memoryCached &&
+        Date.now() - memoryCached.timestamp < SEARCH_RESULT_CACHE_TTL_MS &&
+        Array.isArray(memoryCached.data) &&
+        memoryCached.data.length > 0
+      ) {
+        setSearchPhase('parsing');
+        setAllOwners(memoryCached.data);
+        await waitForNextPaint();
+        return true;
+      }
+
+      setSearchPhase('parsing');
+      await waitForNextPaint();
+      const storedOwners = await CacheService.get(cacheKey, SEARCH_RESULT_CACHE_TTL_MS);
+      if (Array.isArray(storedOwners) && storedOwners.length > 0) {
+        ownersCacheRef.current.set(cacheKey, { data: storedOwners, timestamp: Date.now() });
+        setAllOwners(storedOwners);
+        return true;
+      }
+    }
+
     showToast("Searching...");
     setIsFetchingOwners(true);
     setSearchPhase('fetching');
@@ -766,16 +807,21 @@ export const useBhulekhViewModel = () => {
     let succeeded = false;
     try {
       const rawOwners = await BhulekhService.getAllOwnerSearchResult(
-        selectedDistrict.district_code_census,
-        selectedTehsil.tehsil_code_census,
-        getVillageCode(selectedVillage),
+        districtCode,
+        tehsilCode,
+        villageCode,
         { raw: true }
       );
       setSearchPhase('parsing');
       await waitForNextPaint();
 
       const owners = await BhulekhService.parseSearchResultAsync(rawOwners);
-      setAllOwners(uniqueOwners(owners));
+      const uniqueOwnerList = uniqueOwners(owners);
+      if (uniqueOwnerList.length > 0) {
+        ownersCacheRef.current.set(cacheKey, { data: uniqueOwnerList, timestamp: Date.now() });
+        await CacheService.set(cacheKey, uniqueOwnerList);
+      }
+      setAllOwners(uniqueOwnerList);
       succeeded = true;
       return true;
     } catch (e) {
@@ -790,7 +836,8 @@ export const useBhulekhViewModel = () => {
     }
   };
 
-  const performSearch = async (overrideSearchBy, overrideSearchValue) => {
+  const performSearch = async (overrideSearchBy, overrideSearchValue, options = {}) => {
+    const { forceRefresh = false } = options;
     const activeSearchBy = overrideSearchBy ?? searchBy;
     const activeSearchValue = overrideSearchValue ?? searchValue;
 
@@ -820,51 +867,40 @@ export const useBhulekhViewModel = () => {
     console.log("searchBy = ", activeSearchBy, " searchValue = ", trimmedValue);
     tryShowInterstitial();
 
-    // 1. Check in-memory cache (30-day retention)
-    const memoryCached = searchResultCacheRef.current.get(cacheKey);
-    if (
-      memoryCached &&
-      Date.now() - memoryCached.timestamp < SEARCH_RESULT_CACHE_TTL_MS &&
-      Array.isArray(memoryCached.data) &&
-      memoryCached.data.length > 0
-    ) {
-      setSearchPhase('parsing');
-      setSearchResults(memoryCached.data);
-      await waitForNextPaint();
-      return true;
-    }
+    if (!forceRefresh) {
+      // 1. Check in-memory cache (30-day retention)
+      const memoryCached = searchResultCacheRef.current.get(cacheKey);
+      if (
+        memoryCached &&
+        Date.now() - memoryCached.timestamp < SEARCH_RESULT_CACHE_TTL_MS &&
+        Array.isArray(memoryCached.data) &&
+        memoryCached.data.length > 0
+      ) {
+        setSearchPhase('parsing');
+        setLastSearchFromCache(true);
+        setSearchResults(memoryCached.data);
+        await waitForNextPaint();
+        return true;
+      }
 
-    // 2. Check localStorage cache (30-day retention)
-    const storedRaw = localStorage.getItem(cacheKey);
-    if (storedRaw) {
+      // 2. Check IndexedDB / legacy localStorage cache (30-day retention)
       setSearchPhase('parsing');
       setSearchResults([]);
       await waitForNextPaint();
 
-      try {
-        const parsed = await BhulekhService.parseJsonAsync(storedRaw);
-        const isFresh =
-          parsed &&
-          typeof parsed.timestamp === 'number' &&
-          Date.now() - parsed.timestamp < SEARCH_RESULT_CACHE_TTL_MS &&
-          Array.isArray(parsed.data) &&
-          parsed.data.length > 0;
-
-        if (isFresh) {
-          searchResultCacheRef.current.set(cacheKey, parsed);
-          setSearchResults(parsed.data);
-          return true;
-        }
-        localStorage.removeItem(cacheKey);
-      } catch (e) {
-        console.error('Failed to parse cached search result', e);
-        localStorage.removeItem(cacheKey);
+      const storedResults = await CacheService.get(cacheKey, SEARCH_RESULT_CACHE_TTL_MS);
+      if (Array.isArray(storedResults) && storedResults.length > 0) {
+        searchResultCacheRef.current.set(cacheKey, { data: storedResults, timestamp: Date.now() });
+        setLastSearchFromCache(true);
+        setSearchResults(storedResults);
+        return true;
       }
     }
 
-    showToast("Searching...");
+    //showToast("खोज जारी है...");
     setIsSearchingResults(true);
     setSearchPhase('fetching');
+    setLastSearchFromCache(false);
     setSearchResults([]);
 
     let succeeded = false;
@@ -912,7 +948,7 @@ export const useBhulekhViewModel = () => {
       if (uniqueResults.length > 0) {
         const entry = { data: uniqueResults, timestamp: Date.now() };
         searchResultCacheRef.current.set(cacheKey, entry);
-        saveSearchResultToStorage(cacheKey, uniqueResults);
+        await CacheService.set(cacheKey, uniqueResults);
       }
       setSearchResults(uniqueResults);
       succeeded = true;
@@ -949,6 +985,11 @@ export const useBhulekhViewModel = () => {
 
       if (html) {
         setDetailHtml(html);
+        try {
+          sessionStorage.setItem(DETAIL_HTML_SESSION_KEY, html);
+        } catch {
+          // Ignore sessionStorage quota errors
+        }
         return true;
       } else {
         showToast("विवरण प्राप्त करने में विफल");
@@ -961,7 +1002,7 @@ export const useBhulekhViewModel = () => {
     }
   };
 
-  const clearHistory = () => {
+  const clearHistory = async () => {
     // Clear state
     setRecentDistricts([]);
     setRecentTehsils([]);
@@ -975,24 +1016,26 @@ export const useBhulekhViewModel = () => {
     setVillageFetchError(null);
     fasliLoadedForRef.current = null;
 
-    // Clear localStorage
+    // Clear localStorage & sessionStorage
     localStorage.removeItem(RECENT_DISTRICTS_KEY);
     localStorage.removeItem(RECENT_TEHSILS_KEY);
     localStorage.removeItem(RECENT_VILLAGES_KEY);
     localStorage.removeItem(RECENT_LOCATIONS_KEY);
     localStorage.removeItem(LAST_LOCATION_KEY);
+    try {
+      sessionStorage.removeItem(DETAIL_HTML_SESSION_KEY);
+    } catch {
+      // Ignore
+    }
 
-    // Clear all village, fasli, and search result caches
+    // Clear all village, fasli, owners, and search result caches
     villageCacheRef.current.clear();
     inFlightVillagesRef.current.clear();
     fasliCacheRef.current.clear();
     inFlightFasliRef.current.clear();
     searchResultCacheRef.current.clear();
-    Object.keys(localStorage).forEach(key => {
-      if (key.startsWith('village_') || key.startsWith('fasli_') || key.startsWith('searchresult_')) {
-        localStorage.removeItem(key);
-      }
-    });
+    ownersCacheRef.current.clear();
+    await CacheService.clearCaches(['village_', 'fasli_', 'searchresult_', 'owners_']);
 
     showToast("Search history cleared!");
   };
@@ -1029,6 +1072,7 @@ export const useBhulekhViewModel = () => {
     isSearchingResults,
     isFetchingOwners,
     searchPhase,
+    lastSearchFromCache,
     isFetchingVillages,
     villageFetchError,
     toast,
@@ -1060,6 +1104,8 @@ export const useBhulekhViewModel = () => {
     fetchVillagesForTehsil,
     prepareSearchForProceed,
     selectRecentLocation,
+    removeRecentLocation,
+    hydrateLocationFromParams,
     performSearch,
     fetchAllOwners,
     resetSearchStatus,

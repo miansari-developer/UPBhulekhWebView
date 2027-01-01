@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBhulekh } from '../hooks/useBhulekh';
-import { ChevronRightIcon } from '../components/Layout';
+import { ChevronRightIcon, CloseIcon } from '../components/Layout';
 import LocationSelectorBottomSheet from '../components/LocationSelectorBottomSheet';
 
 const LocationPinIcon = () => (
@@ -48,6 +48,7 @@ const LocationSelector = () => {
     recentLocations,
     prepareSearchForProceed,
     selectRecentLocation,
+    removeRecentLocation,
     showToast
   } = useBhulekh();
   const navigate = useNavigate();
@@ -232,21 +233,31 @@ const LocationSelector = () => {
                   .join(' » ');
 
                 return (
-                  <button
-                    key={key}
-                    type="button"
-                    className="recent-location-item"
-                    onClick={() => onRecentLocationClick(entry)}
-                  >
-                    <div className="recent-location-icon">
-                      <HistoryIcon />
-                    </div>
-                    <div className="location-field-content">
-                      <span className="recent-location-title">{villageTitle}</span>
-                      <span className="recent-location-subtitle">{parentText}</span>
-                    </div>
-                    <ChevronRightIcon />
-                  </button>
+                  <div key={key} className="recent-location-row">
+                    <button
+                      type="button"
+                      className="recent-location-item"
+                      onClick={() => onRecentLocationClick(entry)}
+                    >
+                      <div className="recent-location-icon">
+                        <HistoryIcon />
+                      </div>
+                      <div className="location-field-content">
+                        <span className="recent-location-title">{villageTitle}</span>
+                        <span className="recent-location-subtitle">{parentText}</span>
+                      </div>
+                      <ChevronRightIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="recent-location-delete"
+                      onClick={() => removeRecentLocation(entry)}
+                      aria-label="स्थान हटाएं"
+                      title="हटाएं"
+                    >
+                      <CloseIcon />
+                    </button>
+                  </div>
                 );
               })}
             </div>

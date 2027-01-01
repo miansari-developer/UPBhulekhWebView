@@ -57,28 +57,54 @@ class WebViewBridgeService {
   }
 
   /**
-   * Execute JavaScript inside WebView-B
+   * Execute JavaScript inside WebView-B with a timeout to prevent hanging promises.
    */
-  executeInWebViewB(code) {
+  executeInWebViewB(code, timeoutMs = 20000) {
     console.log(`📌 Code pushed in requestQueue -->\n${code}`);
 
     return new Promise((resolve, reject) => {
       const requestId = this.uuid();
+      let timeoutId = null;
+
+      const cleanup = () => {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+      };
 
       const task = () => {
-        this.pending.set(requestId, { resolve, reject });
-
-        if (window.AndroidBridge && window.AndroidBridge.postMessage) {
-          window.AndroidBridge.postMessage(
-            JSON.stringify({
-              type: 'EXECUTE_JS',
-              requestId,
-              payload: { code },
-            })
-          );
-        } else {
+        if (!window.AndroidBridge || !window.AndroidBridge.postMessage) {
           console.warn('⚠️ AndroidBridge is not available on window. Cannot post message.');
+          reject(new Error('AndroidBridge is not available'));
+          return;
         }
+
+        timeoutId = setTimeout(() => {
+          if (this.pending.has(requestId)) {
+            this.pending.delete(requestId);
+            reject(new Error('Request timed out waiting for WebView response'));
+          }
+        }, timeoutMs);
+
+        this.pending.set(requestId, {
+          resolve: (val) => {
+            cleanup();
+            resolve(val);
+          },
+          reject: (err) => {
+            cleanup();
+            reject(err);
+          }
+        });
+
+        window.AndroidBridge.postMessage(
+          JSON.stringify({
+            type: 'EXECUTE_JS',
+            requestId,
+            payload: { code },
+          })
+        );
       };
 
       if (this.webViewBReady) {

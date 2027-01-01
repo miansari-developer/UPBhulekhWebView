@@ -1,5 +1,3 @@
-import React from 'react';
-
 const HindiKeyboard = ({ inputRef, value, onChange }) => {
   const keyboardRows = [
     // Row 1 (Matras)
@@ -20,7 +18,7 @@ const HindiKeyboard = ({ inputRef, value, onChange }) => {
     // Prevent the button from stealing focus from the text input
     e.preventDefault();
 
-    let newValue = value;
+    let newValue;
     const input = inputRef?.current;
 
     if (input) {

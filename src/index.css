@@ -1035,6 +1035,65 @@ html {
   flex-shrink: 0;
 }
 
+/* Search Results Cache Indicator, Pagination & Zoom Controls */
+.cache-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  vertical-align: middle;
+}
+
+.load-more-button {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 100px;
+  border: 1px solid var(--md-sys-color-primary);
+  background-color: transparent;
+  color: var(--md-sys-color-primary);
+  font-family: var(--font-family);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.load-more-button:hover,
+.load-more-button:active {
+  background-color: rgba(103, 80, 164, 0.08);
+}
+
+.detail-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+
+.zoom-chip-button {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--font-family);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.zoom-chip-button.zoom-reset {
+  min-width: 48px;
+  font-size: 12px;
+}
+
 .toast-message {
   position: fixed;
   bottom: 24px;
@@ -1479,8 +1538,15 @@ html {
   gap: 10px;
 }
 
+.recent-location-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .recent-location-item {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1494,6 +1560,33 @@ html {
   font-family: var(--font-family);
   box-shadow: none;
   transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.recent-location-delete {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface-variant);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.recent-location-delete svg {
+  width: 18px;
+  height: 18px;
+}
+
+.recent-location-delete:hover,
+.recent-location-delete:active {
+  border-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-primary);
+  background-color: rgba(103, 80, 164, 0.08);
 }
 
 .recent-location-item:hover,

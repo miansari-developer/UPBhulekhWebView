@@ -64,12 +64,22 @@ const RecordDetail = () => {
             }
           })
         );
+        return;
+      }
+      if (showToast) {
+        showToast('पीडीएफ डाउनलोड केवल मोबाइल ऐप में उपलब्ध है');
       }
     } catch (e) {
       console.error('Error triggering download as pdf:', e);
-      console.log('download Error');
+      if (showToast) {
+        showToast('पीडीएफ डाउनलोड करने में त्रुटि हुई');
+      }
     }
   };
+
+  const zoomOut = () => setZoom((prev) => Math.max(0.5, Math.round((prev - 0.15) * 100) / 100));
+  const zoomIn = () => setZoom((prev) => Math.min(3.0, Math.round((prev + 0.15) * 100) / 100));
+  const resetZoom = () => setZoom(1.0);
 
   // Keep zoomRef up-to-date
   useEffect(() => {
@@ -208,6 +218,13 @@ const RecordDetail = () => {
           </svg>
         </button>
         <h1 className="app-title">भू-अभिलेख विवरण</h1>
+        <div className="detail-zoom-controls">
+          <button type="button" className="zoom-chip-button" onClick={zoomOut} aria-label="Zoom out" title="ज़ूम आउट">−</button>
+          <button type="button" className="zoom-chip-button zoom-reset" onClick={resetZoom} aria-label="Reset zoom" title="रीसेट ज़ूम">
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" className="zoom-chip-button" onClick={zoomIn} aria-label="Zoom in" title="ज़ूम इन">+</button>
+        </div>
         <button className="icon-button" onClick={handlePrint} aria-label="Print" title="प्रिंट">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
             <path d="M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z" />

@@ -1,5 +1,5 @@
 import { BrowserRouter } from 'react-router-dom';
-import { BhulekhProvider } from './hooks/useBhulekh';
+import { BhulekhProvider } from './hooks/BhulekhProvider';
 import AppRoutes from './routes/AppRoutes';
 import './App.css';
 
