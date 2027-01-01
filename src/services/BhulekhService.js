@@ -38,39 +38,108 @@ export const BhulekhService = {
     return parsed;
   },
 
-  searchByKhasra: async (districtCode, tehsilCode, villageCode, searchValue) => {
+  searchByKhasra: async (districtCode, tehsilCode, villageCode, searchValue, options = {}) => {
     const result = await webViewBridge.executeInWebViewB(
       `return await getKhasraSearchResult("${districtCode}","${tehsilCode}","${villageCode}","${searchValue}")`
     );
-    return BhulekhService.parseSearchResult(result);
+    return options.raw ? result : BhulekhService.parseSearchResult(result);
   },
 
-  searchByKhata: async (districtCode, tehsilCode, villageCode, searchValue) => {
+  searchByKhata: async (districtCode, tehsilCode, villageCode, searchValue, options = {}) => {
     const result = await webViewBridge.executeInWebViewB(
       `return await getKhataSearchResult("${districtCode}","${tehsilCode}","${villageCode}","${searchValue}")`
     );
-    return BhulekhService.parseSearchResult(result);
+    return options.raw ? result : BhulekhService.parseSearchResult(result);
   },
 
-  searchByName: async (districtCode, tehsilCode, villageCode, searchValue) => {
+  searchByName: async (districtCode, tehsilCode, villageCode, searchValue, options = {}) => {
     const result = await webViewBridge.executeInWebViewB(
       `return await getNameSearchResult("${districtCode}","${tehsilCode}","${villageCode}","${searchValue}")`
     );
-    return BhulekhService.parseSearchResult(result);
+    return options.raw ? result : BhulekhService.parseSearchResult(result);
   },
 
-  searchByLandType: async (districtCode, tehsilCode, villageCode, searchValue) => {
+  searchByLandType: async (districtCode, tehsilCode, villageCode, searchValue, options = {}) => {
     const result = await webViewBridge.executeInWebViewB(
       `return await getLandTypeSearchResult("${districtCode}","${tehsilCode}","${villageCode}","${searchValue}")`
     );
-    return BhulekhService.parseSearchResult(result);
+    return options.raw ? result : BhulekhService.parseSearchResult(result);
   },
 
-  getAllOwnerSearchResult: async (districtCode, tehsilCode, villageCode) => {
+  getAllOwnerSearchResult: async (districtCode, tehsilCode, villageCode, options = {}) => {
     const result = await webViewBridge.executeInWebViewB(
       `return await getAllOwnerSearchResult("${districtCode}","${tehsilCode}","${villageCode}")`
     );
-    return BhulekhService.parseSearchResult(result);
+    return options.raw ? result : BhulekhService.parseSearchResult(result);
+  },
+
+  parseJsonAsync: (rawText) => {
+    if (typeof rawText !== 'string') {
+      return Promise.resolve(rawText);
+    }
+    if (typeof Worker === 'undefined' || typeof Blob === 'undefined') {
+      return Promise.resolve(JSON.parse(rawText));
+    }
+
+    return new Promise((resolve, reject) => {
+      let workerUrl = null;
+      let worker = null;
+      try {
+        const workerCode = `
+          self.onmessage = function(e) {
+            try {
+              const parsed = JSON.parse(e.data);
+              self.postMessage({ ok: true, data: parsed });
+            } catch (err) {
+              self.postMessage({ ok: false, error: err && err.message ? err.message : 'Parse error' });
+            }
+          };
+        `;
+        const blob = new Blob([workerCode], { type: 'application/javascript' });
+        workerUrl = URL.createObjectURL(blob);
+        worker = new Worker(workerUrl);
+
+        worker.onmessage = (event) => {
+          worker.terminate();
+          URL.revokeObjectURL(workerUrl);
+          if (event.data?.ok) {
+            resolve(event.data.data);
+          } else {
+            reject(new Error(event.data?.error || 'Parse error'));
+          }
+        };
+
+        worker.onerror = () => {
+          worker.terminate();
+          URL.revokeObjectURL(workerUrl);
+          try {
+            resolve(JSON.parse(rawText));
+          } catch (err) {
+            reject(err);
+          }
+        };
+
+        worker.postMessage(rawText);
+      } catch {
+        if (worker) worker.terminate();
+        if (workerUrl) URL.revokeObjectURL(workerUrl);
+        try {
+          resolve(JSON.parse(rawText));
+        } catch (err) {
+          reject(err);
+        }
+      }
+    });
+  },
+
+  parseSearchResultAsync: async (result) => {
+    try {
+      const parsed = await BhulekhService.parseJsonAsync(result);
+      return Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []);
+    } catch (e) {
+      console.error("Failed to parse search result", e);
+      return [];
+    }
   },
 
   parseSearchResult: (result) => {

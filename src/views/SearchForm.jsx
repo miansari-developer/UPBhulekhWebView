@@ -71,10 +71,17 @@ const SearchForm = () => {
     performSearch,
     fetchAllOwners,
     isSearchingResults,
-    isFetchingOwners
+    isFetchingOwners,
+    searchPhase,
+    resetSearchStatus
   } = useBhulekh();
   const navigate = useNavigate();
   const nameInputRef = useRef(null);
+
+  useEffect(() => {
+    resetSearchStatus();
+    return () => resetSearchStatus();
+  }, [resetSearchStatus]);
 
   useEffect(() => {
     if (!selectedVillage) {
@@ -98,7 +105,11 @@ const SearchForm = () => {
     }
   };
 
-  const isBusy = isSearchingResults || isFetchingOwners;
+  const isBusy = isSearchingResults || isFetchingOwners || searchPhase !== 'idle';
+  const busyText =
+    searchPhase === 'parsing'
+      ? 'डेटा प्रोसेस हो रहा है...'
+      : 'खोज की जा रही है...';
 
   const searchMeta = getSearchMeta(searchBy);
 
@@ -218,7 +229,7 @@ const SearchForm = () => {
             {isBusy ? (
               <>
                 <span className="button-spinner" aria-hidden="true" />
-                <span>खोज की जा रही है...</span>
+                <span>{busyText}</span>
               </>
             ) : searchBy === 'allOwner' ? (
               'सभी खातेदार देखें'

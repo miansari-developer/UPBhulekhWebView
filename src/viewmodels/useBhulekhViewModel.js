@@ -189,6 +189,7 @@ export const useBhulekhViewModel = () => {
   const [detailHtml, setDetailHtml] = useState('');
   const [isSearchingResults, setIsSearchingResults] = useState(false);
   const [isFetchingOwners, setIsFetchingOwners] = useState(false);
+  const [searchPhase, setSearchPhase] = useState('idle'); // 'idle' | 'fetching' | 'parsing'
   const [isFetchingVillages, setIsFetchingVillages] = useState(false);
   const [villageFetchError, setVillageFetchError] = useState(null);
   const [toast, setToast] = useState({ show: false, message: '' });
@@ -735,6 +736,21 @@ export const useBhulekhViewModel = () => {
     });
   };
 
+  const waitForNextPaint = () =>
+    new Promise((resolve) => {
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => setTimeout(resolve, 0));
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
+
+  const resetSearchStatus = useCallback(() => {
+    setSearchPhase('idle');
+    setIsSearchingResults(false);
+    setIsFetchingOwners(false);
+  }, []);
+
   const fetchAllOwners = async () => {
     if (!selectedDistrict || !selectedTehsil || !selectedVillage) {
       showToast("कृपया जिला, तहसील और ग्राम चुनें");
@@ -744,15 +760,23 @@ export const useBhulekhViewModel = () => {
     tryShowInterstitial();
     showToast("Searching...");
     setIsFetchingOwners(true);
+    setSearchPhase('fetching');
     setAllOwners([]);
 
+    let succeeded = false;
     try {
-      const owners = await BhulekhService.getAllOwnerSearchResult(
+      const rawOwners = await BhulekhService.getAllOwnerSearchResult(
         selectedDistrict.district_code_census,
         selectedTehsil.tehsil_code_census,
-        getVillageCode(selectedVillage)
+        getVillageCode(selectedVillage),
+        { raw: true }
       );
+      setSearchPhase('parsing');
+      await waitForNextPaint();
+
+      const owners = await BhulekhService.parseSearchResultAsync(rawOwners);
       setAllOwners(uniqueOwners(owners));
+      succeeded = true;
       return true;
     } catch (e) {
       console.error("Error fetching all owners:", e);
@@ -760,6 +784,9 @@ export const useBhulekhViewModel = () => {
       return false;
     } finally {
       setIsFetchingOwners(false);
+      if (!succeeded) {
+        setSearchPhase('idle');
+      }
     }
   };
 
@@ -801,15 +828,21 @@ export const useBhulekhViewModel = () => {
       Array.isArray(memoryCached.data) &&
       memoryCached.data.length > 0
     ) {
+      setSearchPhase('parsing');
       setSearchResults(memoryCached.data);
+      await waitForNextPaint();
       return true;
     }
 
     // 2. Check localStorage cache (30-day retention)
     const storedRaw = localStorage.getItem(cacheKey);
     if (storedRaw) {
+      setSearchPhase('parsing');
+      setSearchResults([]);
+      await waitForNextPaint();
+
       try {
-        const parsed = JSON.parse(storedRaw);
+        const parsed = await BhulekhService.parseJsonAsync(storedRaw);
         const isFresh =
           parsed &&
           typeof parsed.timestamp === 'number' &&
@@ -831,46 +864,58 @@ export const useBhulekhViewModel = () => {
 
     showToast("Searching...");
     setIsSearchingResults(true);
+    setSearchPhase('fetching');
     setSearchResults([]);
 
+    let succeeded = false;
     try {
-      let results = [];
+      let rawResults = null;
       if (activeSearchBy === 'khasra') {
-        results = await BhulekhService.searchByKhasra(
+        rawResults = await BhulekhService.searchByKhasra(
           districtCode,
           tehsilCode,
           villageCode,
-          trimmedValue
+          trimmedValue,
+          { raw: true }
         );
       } else if (activeSearchBy === 'khata') {
-        results = await BhulekhService.searchByKhata(
+        rawResults = await BhulekhService.searchByKhata(
           districtCode,
           tehsilCode,
           villageCode,
-          trimmedValue
+          trimmedValue,
+          { raw: true }
         );
       } else if (activeSearchBy === 'landType') {
-        results = await BhulekhService.searchByLandType(
+        rawResults = await BhulekhService.searchByLandType(
           districtCode,
           tehsilCode,
           villageCode,
-          trimmedValue
+          trimmedValue,
+          { raw: true }
         );
       } else {
-        results = await BhulekhService.searchByName(
+        rawResults = await BhulekhService.searchByName(
           districtCode,
           tehsilCode,
           villageCode,
-          trimmedValue
+          trimmedValue,
+          { raw: true }
         );
       }
-      const uniqueResults = uniqueByKhataKhasraUniqueCode(results);
+
+      setSearchPhase('parsing');
+      await waitForNextPaint();
+
+      const parsedResults = await BhulekhService.parseSearchResultAsync(rawResults);
+      const uniqueResults = uniqueByKhataKhasraUniqueCode(parsedResults);
       if (uniqueResults.length > 0) {
         const entry = { data: uniqueResults, timestamp: Date.now() };
         searchResultCacheRef.current.set(cacheKey, entry);
         saveSearchResultToStorage(cacheKey, uniqueResults);
       }
       setSearchResults(uniqueResults);
+      succeeded = true;
       return true;
     } catch (e) {
       console.error("Error performing search:", e);
@@ -878,6 +923,9 @@ export const useBhulekhViewModel = () => {
       return false;
     } finally {
       setIsSearchingResults(false);
+      if (!succeeded) {
+        setSearchPhase('idle');
+      }
     }
   };
 
@@ -980,6 +1028,7 @@ export const useBhulekhViewModel = () => {
     detailHtml,
     isSearchingResults,
     isFetchingOwners,
+    searchPhase,
     isFetchingVillages,
     villageFetchError,
     toast,
@@ -1013,6 +1062,7 @@ export const useBhulekhViewModel = () => {
     selectRecentLocation,
     performSearch,
     fetchAllOwners,
+    resetSearchStatus,
     viewDetail,
     resetSelection,
     showToast,
