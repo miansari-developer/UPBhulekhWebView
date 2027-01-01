@@ -62,6 +62,8 @@ const SearchForm = () => {
     selectedDistrict,
     selectedTehsil,
     selectedVillage,
+    fasliYear,
+    setFasliYear,
     searchBy,
     setSearchBy,
     searchValue,
@@ -134,7 +136,12 @@ const SearchForm = () => {
           <div className="form-group">
             <label className="form-label" htmlFor="fasli-year-select">फसली वर्ष</label>
             <div className="form-select-wrapper">
-              <select id="fasli-year-select" className="form-select">
+              <select
+                id="fasli-year-select"
+                className="form-select"
+                value={fasliYear}
+                onChange={(e) => setFasliYear(e.target.value)}
+              >
                 <option value="999">वर्तमान फसली</option>
               </select>
               <ChevronDownIcon />

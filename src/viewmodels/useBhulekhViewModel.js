@@ -10,6 +10,7 @@ const RECENT_VILLAGES_KEY = 'recent_villages';
 const RECENT_LOCATIONS_KEY = 'recent_locations';
 const THEME_KEY = 'app_theme';
 const FASLI_CACHE_TTL_MS = 48 * 60 * 60 * 1000;
+const SEARCH_RESULT_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const getLocationKey = (district, tehsil, village) =>
   `${district?.district_code_census || ''}_${tehsil?.tehsil_code_census || ''}_${getVillageCode(village)}`;
@@ -160,6 +161,15 @@ const saveFasliToStorage = (cacheKey, fasliData) => {
   saveCacheWithEviction(cacheKey, { data: fasliData, timestamp: Date.now() }, ['fasli_', 'village_']);
 };
 
+const saveSearchResultToStorage = (cacheKey, results) => {
+  if (!Array.isArray(results) || results.length === 0) return;
+  saveCacheWithEviction(
+    cacheKey,
+    { data: results, timestamp: Date.now() },
+    ['searchresult_', 'fasli_', 'village_']
+  );
+};
+
 export const useBhulekhViewModel = () => {
   const [theme, setTheme] = useState(getInitialTheme);
   const [initialLocation] = useState(loadInitialLocation);
@@ -168,6 +178,7 @@ export const useBhulekhViewModel = () => {
   const [selectedVillage, setSelectedVillage] = useState(initialLocation.village);
   const [villages, setVillages] = useState(initialLocation.villages);
   const [fasliYearData, setFasliYearData] = useState([]);
+  const [fasliYear, setFasliYear] = useState('999');
   const [searchTerm, setSearchTerm] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [searchBy, setSearchBy] = useState('khasra');
@@ -188,6 +199,7 @@ export const useBhulekhViewModel = () => {
   const inFlightVillagesRef = useRef(new Map());
   const fasliCacheRef = useRef(new Map());
   const inFlightFasliRef = useRef(new Map());
+  const searchResultCacheRef = useRef(new Map());
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -762,12 +774,60 @@ export const useBhulekhViewModel = () => {
       setSearchValue(activeSearchValue);
     }
 
-    if (!activeSearchValue) {
+    const trimmedValue = String(activeSearchValue ?? '').trim();
+    if (!trimmedValue) {
       showToast("कृपया खसरा संख्या, खाता संख्या, नाम या भूमि का प्रकार चुनें");
       return false;
     }
-    console.log("searchBy = ", activeSearchBy, " searchValue = ", activeSearchValue);
+
+    if (!selectedDistrict || !selectedTehsil || !selectedVillage) {
+      showToast("कृपया जिला, तहसील और ग्राम चुनें");
+      return false;
+    }
+
+    const districtCode = selectedDistrict.district_code_census;
+    const tehsilCode = selectedTehsil.tehsil_code_census;
+    const villageCode = getVillageCode(selectedVillage);
+    const cacheKey = `searchresult_${districtCode}_${tehsilCode}_${villageCode}_${fasliYear}_${activeSearchBy}_${trimmedValue}`;
+
+    console.log("searchBy = ", activeSearchBy, " searchValue = ", trimmedValue);
     tryShowInterstitial();
+
+    // 1. Check in-memory cache (30-day retention)
+    const memoryCached = searchResultCacheRef.current.get(cacheKey);
+    if (
+      memoryCached &&
+      Date.now() - memoryCached.timestamp < SEARCH_RESULT_CACHE_TTL_MS &&
+      Array.isArray(memoryCached.data) &&
+      memoryCached.data.length > 0
+    ) {
+      setSearchResults(memoryCached.data);
+      return true;
+    }
+
+    // 2. Check localStorage cache (30-day retention)
+    const storedRaw = localStorage.getItem(cacheKey);
+    if (storedRaw) {
+      try {
+        const parsed = JSON.parse(storedRaw);
+        const isFresh =
+          parsed &&
+          typeof parsed.timestamp === 'number' &&
+          Date.now() - parsed.timestamp < SEARCH_RESULT_CACHE_TTL_MS &&
+          Array.isArray(parsed.data) &&
+          parsed.data.length > 0;
+
+        if (isFresh) {
+          searchResultCacheRef.current.set(cacheKey, parsed);
+          setSearchResults(parsed.data);
+          return true;
+        }
+        localStorage.removeItem(cacheKey);
+      } catch (e) {
+        console.error('Failed to parse cached search result', e);
+        localStorage.removeItem(cacheKey);
+      }
+    }
 
     showToast("Searching...");
     setIsSearchingResults(true);
@@ -777,34 +837,40 @@ export const useBhulekhViewModel = () => {
       let results = [];
       if (activeSearchBy === 'khasra') {
         results = await BhulekhService.searchByKhasra(
-          selectedDistrict.district_code_census,
-          selectedTehsil.tehsil_code_census,
-          selectedVillage.village_code_census,
-          activeSearchValue
+          districtCode,
+          tehsilCode,
+          villageCode,
+          trimmedValue
         );
       } else if (activeSearchBy === 'khata') {
         results = await BhulekhService.searchByKhata(
-          selectedDistrict.district_code_census,
-          selectedTehsil.tehsil_code_census,
-          selectedVillage.village_code_census,
-          activeSearchValue
+          districtCode,
+          tehsilCode,
+          villageCode,
+          trimmedValue
         );
       } else if (activeSearchBy === 'landType') {
         results = await BhulekhService.searchByLandType(
-          selectedDistrict.district_code_census,
-          selectedTehsil.tehsil_code_census,
-          selectedVillage.village_code_census,
-          activeSearchValue
+          districtCode,
+          tehsilCode,
+          villageCode,
+          trimmedValue
         );
       } else {
         results = await BhulekhService.searchByName(
-          selectedDistrict.district_code_census,
-          selectedTehsil.tehsil_code_census,
-          selectedVillage.village_code_census,
-          activeSearchValue
+          districtCode,
+          tehsilCode,
+          villageCode,
+          trimmedValue
         );
       }
-      setSearchResults(uniqueByKhataKhasraUniqueCode(results));
+      const uniqueResults = uniqueByKhataKhasraUniqueCode(results);
+      if (uniqueResults.length > 0) {
+        const entry = { data: uniqueResults, timestamp: Date.now() };
+        searchResultCacheRef.current.set(cacheKey, entry);
+        saveSearchResultToStorage(cacheKey, uniqueResults);
+      }
+      setSearchResults(uniqueResults);
       return true;
     } catch (e) {
       console.error("Error performing search:", e);
@@ -868,13 +934,14 @@ export const useBhulekhViewModel = () => {
     localStorage.removeItem(RECENT_LOCATIONS_KEY);
     localStorage.removeItem(LAST_LOCATION_KEY);
 
-    // Clear all village and fasli caches
+    // Clear all village, fasli, and search result caches
     villageCacheRef.current.clear();
     inFlightVillagesRef.current.clear();
     fasliCacheRef.current.clear();
     inFlightFasliRef.current.clear();
+    searchResultCacheRef.current.clear();
     Object.keys(localStorage).forEach(key => {
-      if (key.startsWith('village_') || key.startsWith('fasli_')) {
+      if (key.startsWith('village_') || key.startsWith('fasli_') || key.startsWith('searchresult_')) {
         localStorage.removeItem(key);
       }
     });
@@ -902,6 +969,7 @@ export const useBhulekhViewModel = () => {
     selectedVillage,
     villages,
     fasliYearData,
+    fasliYear,
     searchTerm,
     isSearching,
     searchBy,
@@ -932,6 +1000,7 @@ export const useBhulekhViewModel = () => {
     // Setters
     setSearchTerm,
     setIsSearching,
+    setFasliYear,
     setSearchBy,
     setSearchValue,
     setSelectedResult,
